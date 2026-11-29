@@ -270,8 +270,15 @@ export async function saveSettings(formData: FormData) {
     { key: "heroTitle", value: heroTitle.en ? heroTitle : null },
     { key: "heroDescription", value: heroDescription.en ? heroDescription : null },
   ];
+  const notificationEmail = str(formData, "notificationEmail", 200);
+  if (notificationEmail && !z.string().email().safeParse(notificationEmail).success) fail("/admin/settings", "Invalid notification email");
+
   const { error } = await supabase.from("site_settings").upsert(rows, { onConflict: "key" });
   if (error) fail("/admin/settings", error.message);
+  const { error: privError } = notificationEmail
+    ? await supabase.from("private_settings").upsert({ key: "notificationEmail", value: notificationEmail }, { onConflict: "key" })
+    : await supabase.from("private_settings").delete().eq("key", "notificationEmail");
+  if (privError) fail("/admin/settings", privError.message);
   refreshSite();
   redirect("/admin/settings?saved=1");
 }

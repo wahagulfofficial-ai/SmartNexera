@@ -8,7 +8,12 @@ import { saveSettings } from "../../actions";
 export default async function SettingsAdmin({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const { supabase } = await requireAdmin();
-  const { data } = await supabase.from("site_settings").select("key, value");
+  const [{ data }, { data: notif }] = await Promise.all([
+    supabase.from("site_settings").select("key, value"),
+    supabase.from("private_settings").select("value").eq("key", "notificationEmail").maybeSingle(),
+  ]);
+  const notificationEmail = typeof notif?.value === "string" ? notif.value : "";
+  const emailReady = Boolean(process.env.RESEND_API_KEY);
   const s: SiteSettings = { ...defaultSettings };
   for (const row of data ?? []) (s as Record<string, unknown>)[row.key] = row.value;
   const wa = s.whatsappNumber || defaultSettings.whatsappNumber;
@@ -35,6 +40,12 @@ export default async function SettingsAdmin({ searchParams }: { searchParams: Pr
           </Field>
           <Field label="Contact email">
             <input name="contactEmail" type="email" defaultValue={s.contactEmail} className={inputClass} />
+          </Field>
+          <Field
+            label="Send new inquiries to"
+            hint={`Private: never shown on the website. Every form and chatbot lead is emailed here.${emailReady ? "" : " Email sending is off until RESEND_API_KEY is set in Vercel."}`}
+          >
+            <input name="notificationEmail" type="email" defaultValue={notificationEmail} placeholder={process.env.LEAD_NOTIFICATION_EMAIL ? "Using LEAD_NOTIFICATION_EMAIL" : "inbox@example.com"} className={inputClass} />
           </Field>
           <p className="text-xs text-slate-500 md:col-span-3">
             Test link: <a href={whatsappLink(wa)} target="_blank" rel="noopener noreferrer" className="text-[#25D366] underline">{whatsappLink(wa)}</a>

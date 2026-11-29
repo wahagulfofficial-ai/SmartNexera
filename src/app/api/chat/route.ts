@@ -7,6 +7,7 @@ import { getServiceClient } from "@/lib/supabase/admin";
 import { getSettings } from "@/lib/content";
 import { whatsappLink } from "@/lib/whatsapp";
 import { isLocale, type Locale } from "@/lib/i18n/config";
+import { sendLeadNotification } from "@/lib/notify";
 
 export const maxDuration = 60;
 
@@ -184,6 +185,19 @@ export async function POST(request: Request) {
           results.push({ type: "tool_result", tool_use_id: tool.id, content: "Saving failed. Offer WhatsApp instead.", is_error: true });
         } else {
           leadSaved = true;
+          await sendLeadNotification({
+            id: data.id,
+            name,
+            whatsapp,
+            email,
+            businessName: clip(lead.business_name, 160),
+            industry: clip(lead.industry, 100),
+            service: clip(lead.service, 100),
+            message: clip(lead.notes, 4000),
+            source: "chatbot",
+            pageUrl: input.pageUrl,
+            locale: input.locale,
+          });
           if (conversationId) await db.from("conversations").update({ lead_id: data.id }).eq("id", conversationId);
           results.push({ type: "tool_result", tool_use_id: tool.id, content: "Lead saved. Thank the visitor and tell them the team will contact them soon." });
         }

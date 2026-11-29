@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { leadSchema } from "@/lib/validation";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { getClientIp, hashIp, rateLimit } from "@/lib/rate-limit";
+import { sendLeadNotification } from "@/lib/notify";
 
 export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
   }
 
-  const { error } = await db.from("leads").insert({
+  const { data: inserted, error } = await db.from("leads").insert({
     name: d.name,
     business_name: d.businessName,
     whatsapp: d.whatsapp,
@@ -58,11 +59,27 @@ export async function POST(request: Request) {
     locale: d.locale,
     ip_hash: hashIp(ip),
     user_agent: request.headers.get("user-agent")?.slice(0, 300),
-  });
+  }).select("id").single();
 
   if (error) {
     console.error("[leads] insert failed:", error.message);
     return NextResponse.json({ ok: false, error: "server_error" }, { status: 500 });
   }
+
+  await sendLeadNotification({
+    id: inserted?.id,
+    name: d.name,
+    businessName: d.businessName,
+    whatsapp: d.whatsapp,
+    email: d.email,
+    industry: d.industry,
+    service: d.service,
+    message: d.message,
+    source: d.source ?? "website_form",
+    pageUrl: d.pageUrl,
+    locale: d.locale,
+    utm: [d.utmSource, d.utmMedium, d.utmCampaign].filter(Boolean).join(" / ") || null,
+  });
+
   return NextResponse.json({ ok: true }, { status: 201 });
 }
