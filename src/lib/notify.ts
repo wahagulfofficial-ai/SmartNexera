@@ -56,6 +56,7 @@ export async function sendLeadNotification(lead: LeadEmail) {
   try {
     const to = await getRecipient();
     if (!to) {
+      // falls back to LEAD_NOTIFICATION_EMAIL above; nothing to send to
       console.warn("[notify] no notification email configured; lead email skipped");
       return { sent: false as const, reason: "no_recipient" };
     }
@@ -86,7 +87,7 @@ export async function sendLeadNotification(lead: LeadEmail) {
 ${lead.message ? `<div style="padding:16px 24px"><div style="color:#64748b;font-size:13px;margin-bottom:6px">Message</div><div style="white-space:pre-wrap;font-size:14px">${esc(lead.message)}</div></div>` : ""}
 <div style="padding:16px 24px 24px">
 ${waDigits ? `<a href="https://wa.me/${waDigits}" style="display:inline-block;background:#25D366;color:#0B1020;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;margin-right:8px">Reply on WhatsApp</a>` : ""}
-<a href="${esc(adminUrl)}" style="display:inline-block;background:#2563EB;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold">Open in dashboard</a>
+${lead.id ? `<a href="${esc(adminUrl)}" style="display:inline-block;background:#2563EB;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold">Open in dashboard</a>` : ""}
 </div></div></body></html>`;
 
     const text = [
@@ -95,7 +96,7 @@ ${waDigits ? `<a href="https://wa.me/${waDigits}" style="display:inline-block;ba
       ...filled.map(([k, v]) => `${k}: ${v}`),
       ...(lead.message ? ["", "Message:", lead.message] : []),
       "",
-      `Dashboard: ${adminUrl}`,
+      ...(lead.id ? [`Dashboard: ${adminUrl}`] : []),
     ].join("\n");
 
     const resend = new Resend(apiKey);

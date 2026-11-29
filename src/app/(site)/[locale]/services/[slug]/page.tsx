@@ -123,6 +123,7 @@ export default async function ServicePage({ params }: PageProps<"/[locale]/servi
             <h2 className="mb-6 text-2xl font-bold">{t.requestQuote}</h2>
             <LeadForm
               locale={locale}
+              whatsappNumber={settings.whatsappNumber}
               t={dict.form}
               privacyHref={`/${locale}/privacy-policy`}
               industries={dict.industries}

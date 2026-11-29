@@ -13,14 +13,17 @@ type Props = {
   services: { slug: string; title: string }[];
   defaultService?: string;
   source?: string;
+  /** Used to offer a prefilled WhatsApp message if sending fails */
+  whatsappNumber?: string;
 };
 
 type Errors = Partial<Record<"name" | "whatsapp" | "email", string>>;
 
-export function LeadForm({ locale, t, privacyHref, industries, services, defaultService, source = "website_form" }: Props) {
+export function LeadForm({ locale, t, privacyHref, industries, services, defaultService, source = "website_form", whatsappNumber }: Props) {
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error" | "rate">("idle");
   const [errors, setErrors] = useState<Errors>({});
   const startedAt = useRef<number>(0);
+  const [fallbackHref, setFallbackHref] = useState<string | null>(null);
 
   useEffect(() => {
     startedAt.current = Date.now();
@@ -43,6 +46,10 @@ export function LeadForm({ locale, t, privacyHref, industries, services, default
     if (Object.keys(next).length) return;
 
     const params = new URLSearchParams(window.location.search);
+    if (whatsappNumber) {
+      const summary = [get("name"), get("businessName"), get("service"), get("message")].filter(Boolean).join(" | ");
+      setFallbackHref(`https://wa.me/${whatsappNumber.replace(/\D/g, "").replace(/^00/, "")}?text=${encodeURIComponent(summary.slice(0, 1500))}`);
+    }
     setStatus("sending");
     try {
       const res = await fetch("/api/leads", {
@@ -149,6 +156,11 @@ export function LeadForm({ locale, t, privacyHref, industries, services, default
       {(status === "error" || status === "rate") && (
         <p className="text-sm text-red-400 sm:col-span-2" role="alert">
           {status === "rate" ? t.rateLimited : t.error}
+          {status === "error" && fallbackHref && (
+            <a href={fallbackHref} target="_blank" rel="noopener noreferrer" className="ms-2 font-semibold text-[#25D366] underline">
+              WhatsApp
+            </a>
+          )}
         </p>
       )}
     </form>

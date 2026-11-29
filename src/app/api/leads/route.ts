@@ -36,38 +36,47 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  // Save to Supabase when configured, and email the inquiry. The visitor
+  // sees success if EITHER worked, so an inquiry is never lost because one
+  // of the two services is missing or down.
+  let leadId: string | undefined;
+  let saved = false;
   const db = getServiceClient();
   if (!db) {
-    console.error("[leads] Supabase service client is not configured");
-    return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
+    console.error("[leads] Supabase is not configured (NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)");
+  } else {
+    const { data: inserted, error } = await db
+      .from("leads")
+      .insert({
+        name: d.name,
+        business_name: d.businessName,
+        whatsapp: d.whatsapp,
+        email: d.email,
+        industry: d.industry,
+        service: d.service,
+        message: d.message,
+        source: d.source ?? "website_form",
+        page_url: d.pageUrl,
+        referrer: d.referrer,
+        utm_source: d.utmSource,
+        utm_medium: d.utmMedium,
+        utm_campaign: d.utmCampaign,
+        locale: d.locale,
+        ip_hash: hashIp(ip),
+        user_agent: request.headers.get("user-agent")?.slice(0, 300),
+      })
+      .select("id")
+      .single();
+    if (error) {
+      console.error("[leads] insert failed:", error.message);
+    } else {
+      saved = true;
+      leadId = inserted?.id;
+    }
   }
 
-  const { data: inserted, error } = await db.from("leads").insert({
-    name: d.name,
-    business_name: d.businessName,
-    whatsapp: d.whatsapp,
-    email: d.email,
-    industry: d.industry,
-    service: d.service,
-    message: d.message,
-    source: d.source ?? "website_form",
-    page_url: d.pageUrl,
-    referrer: d.referrer,
-    utm_source: d.utmSource,
-    utm_medium: d.utmMedium,
-    utm_campaign: d.utmCampaign,
-    locale: d.locale,
-    ip_hash: hashIp(ip),
-    user_agent: request.headers.get("user-agent")?.slice(0, 300),
-  }).select("id").single();
-
-  if (error) {
-    console.error("[leads] insert failed:", error.message);
-    return NextResponse.json({ ok: false, error: "server_error" }, { status: 500 });
-  }
-
-  await sendLeadNotification({
-    id: inserted?.id,
+  const email = await sendLeadNotification({
+    id: leadId,
     name: d.name,
     businessName: d.businessName,
     whatsapp: d.whatsapp,
@@ -80,6 +89,11 @@ export async function POST(request: Request) {
     locale: d.locale,
     utm: [d.utmSource, d.utmMedium, d.utmCampaign].filter(Boolean).join(" / ") || null,
   });
+
+  if (!saved && !email.sent) {
+    console.error(`[leads] inquiry could not be saved or emailed (email: ${email.reason})`);
+    return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
+  }
 
   return NextResponse.json({ ok: true }, { status: 201 });
 }

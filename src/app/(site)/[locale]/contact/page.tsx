@@ -83,6 +83,7 @@ export default async function ContactPage({ params }: PageProps<"/[locale]/conta
             <h2 className="mb-6 text-2xl font-bold">{t.formTitle}</h2>
             <LeadForm
               locale={locale}
+              whatsappNumber={settings.whatsappNumber}
               t={dict.form}
               privacyHref={`/${locale}/privacy-policy`}
               industries={dict.industries}
