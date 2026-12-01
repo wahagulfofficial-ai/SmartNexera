@@ -57,6 +57,7 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
     url: siteConfig.url,
     logo: settings.logoUrl || `${siteConfig.url}/icon.svg`,
     slogan: siteConfig.tagline,
+    address: { "@type": "PostalAddress", addressLocality: "Doha", addressCountry: "QA" },
     areaServed: gccCountries.map((c) => ({ "@type": "Country", name: c.name.en })),
     contactPoint: [
       {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, MapPin, Phone } from "lucide-react";
 import { PageHero } from "@/components/sections/page-hero";
 import { GccGrid } from "@/components/sections/gcc-section";
 import { ServiceCard } from "@/components/sections/service-card";
@@ -12,7 +12,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { isLocale, locales, pick } from "@/lib/i18n/config";
 import { getServices, getSettings } from "@/lib/content";
-import { whatsappLink } from "@/lib/whatsapp";
+import { formatWhatsAppDisplay, whatsappLink } from "@/lib/whatsapp";
 import { pageMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { gccCountries } from "@/lib/data/gcc";
@@ -57,6 +57,8 @@ export default async function CountryPage({ params }: PageProps<"/[locale]/gcc/[
           url: `${siteConfig.url}/${locale}/gcc/${c.slug}`,
           areaServed: { "@type": "Country", name: c.name.en },
           availableLanguage: ["English", "Arabic"],
+          address: { "@type": "PostalAddress", addressLocality: "Doha", addressCountry: "QA" },
+          telephone: `+${settings.whatsappNumber}`,
         }}
       />
       <PageHero eyebrow={`${c.flag} ${name}`} title={`${t.countryTitle} ${name}`} text={pick(c.intro, locale)}>
@@ -87,6 +89,27 @@ export default async function CountryPage({ params }: PageProps<"/[locale]/gcc/[
                 <li key={city} className="rounded-full border border-cyan/30 bg-cyan/5 px-3 py-1.5 text-sm text-cyan">{city}</li>
               ))}
             </ul>
+          </div>
+        </Container>
+      </section>
+
+      <section className="py-6">
+        <Container>
+          <div className="flex flex-col gap-5 rounded-3xl border border-cyan/30 bg-cyan/5 p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <MapPin className="mt-1 h-6 w-6 shrink-0 text-cyan" />
+              <div>
+                <h2 className="text-lg font-semibold">{t.officeTitle}: {pick(settings.address, locale)}</h2>
+                <p className="mt-1 text-sm text-slate-300">{c.slug === "qatar" ? t.officeHome : t.officeRemote}</p>
+              </div>
+            </div>
+            <a href={wa} className="flex shrink-0 items-center gap-3 rounded-2xl border border-white/10 bg-navy/60 px-4 py-3 transition hover:border-cyan/40">
+              <Phone className="h-5 w-5 text-cyan" />
+              <span>
+                <span className="block text-xs text-slate-400">{t.contactNumber}</span>
+                <span className="block font-semibold text-white" dir="ltr">{formatWhatsAppDisplay(settings.whatsappNumber)}</span>
+              </span>
+            </a>
           </div>
         </Container>
       </section>

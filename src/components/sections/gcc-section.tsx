@@ -2,8 +2,10 @@ import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
 import { gccCountries } from "@/lib/data/gcc";
 import { pick, type Locale } from "@/lib/i18n/config";
+import { getDictionary } from "@/lib/i18n/get-dictionary";
 
 export function GccGrid({ locale, citiesLabel, viewLabel, exclude }: { locale: Locale; citiesLabel: string; viewLabel: string; exclude?: string }) {
+  const t = getDictionary(locale).gccPage;
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {gccCountries
@@ -21,7 +23,9 @@ export function GccGrid({ locale, citiesLabel, viewLabel, exclude }: { locale: L
                 <span className="text-3xl" aria-hidden="true">{c.flag}</span>
                 <div>
                   <h3 className="text-lg font-semibold text-white">{name}</h3>
-                  <p className="text-xs text-slate-500" dir="ltr">{c.dialCode} · {c.currency}</p>
+                  <p className={c.slug === "qatar" ? "text-xs font-semibold text-cyan" : "text-xs text-slate-500"}>
+                    {c.slug === "qatar" ? t.headOffice : t.servedFromQatar}
+                  </p>
                 </div>
               </div>
               <p className="mt-4 flex items-start gap-2 text-sm text-slate-400">

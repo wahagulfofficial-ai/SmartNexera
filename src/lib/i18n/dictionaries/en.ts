@@ -20,7 +20,7 @@ export const en = {
     allServices: "All services",
   },
   hero: {
-    badge: "Serving businesses across all GCC countries",
+    badge: "Based in Qatar · Serving all GCC countries",
     title: "Your Business. Smarter with AI.",
     description:
       "We build modern websites, intelligent AI employees and smart business automation systems to help businesses save time, serve customers 24/7 and grow faster.",
@@ -67,7 +67,7 @@ export const en = {
     inquire: "Inquire",
     gccEyebrow: "GCC Coverage",
     gccTitle: "One partner for your business across the Gulf",
-    gccText: "We work remotely and on-site with businesses in all six GCC countries, with bilingual delivery, Gulf business hours and support on WhatsApp.",
+    gccText: "Our office is in Doha, Qatar. From there we serve businesses in all six GCC countries remotely, with bilingual delivery, Gulf business hours and one Qatar contact number on WhatsApp.",
     gccCities: "Key cities",
     gccView: "Solutions in",
     processEyebrow: "How we work",
@@ -114,7 +114,7 @@ export const en = {
     { key: "logistics", icon: "truck", title: "Logistics", text: "Shipment inquiries, pickup requests and updates." },
   ],
   faq: [
-    { q: "Which countries do you serve?", a: "We serve businesses in all GCC countries: Qatar, the United Arab Emirates, Saudi Arabia, Kuwait, Bahrain and Oman. Most projects are delivered remotely, with on-site meetings where needed." },
+    { q: "Which countries do you serve?", a: "Our office is in Doha, Qatar, and we serve businesses in all GCC countries from there: Qatar, the United Arab Emirates, Saudi Arabia, Kuwait, Bahrain and Oman. Projects outside Qatar are delivered remotely by WhatsApp, phone and video calls, using our Qatar contact number." },
     { q: "What does SmartNexera do?", a: "We build websites, AI chatbots, AI digital employees, AI agents and business automation systems for businesses of all sizes." },
     { q: "Can the AI assistant speak Arabic?", a: "Yes. Our websites and AI assistants support English and Arabic, including right-to-left layouts. The structure is ready for more languages such as Urdu." },
     { q: "How much does a website or AI agent cost?", a: "Pricing depends on your requirements. Where a package price is configured we show it on the pricing page; otherwise contact us for a tailored quotation." },
@@ -166,6 +166,12 @@ export const en = {
     servicesTitle: "Services available",
     otherCountries: "Other GCC countries",
     contactCta: "Talk to us about your business in",
+    officeTitle: "Our office",
+    officeHome: "Our office is in Doha, Qatar. Visit us or reach the team on the number below.",
+    officeRemote: "We do not have a local office in this country. Our team serves you remotely from our office in Doha, Qatar, by WhatsApp, phone and video calls.",
+    contactNumber: "Contact number (Qatar)",
+    headOffice: "Our office",
+    servedFromQatar: "Served from Qatar",
   },
   pricingPage: {
     title: "Pricing",
@@ -183,6 +189,8 @@ export const en = {
     whatsappText: "The fastest way to reach us.",
     emailTitle: "Email",
     formTitle: "Send us a message",
+    officeTitle: "Our office in Qatar",
+    officeText: "We serve all GCC countries from our office in Doha, Qatar.",
   },
   privacyPage: {
     title: "Privacy Policy",
@@ -227,7 +235,7 @@ export const en = {
   },
   footer: {
     about: "Websites, AI chatbots, AI digital employees, AI agents and business automation for businesses across the GCC.",
-    serving: "Serving Qatar, UAE, Saudi Arabia, Kuwait, Bahrain and Oman",
+    serving: "Office in Doha, Qatar. Serving Qatar, UAE, Saudi Arabia, Kuwait, Bahrain and Oman",
     services: "Services",
     company: "Company",
     contact: "Contact",
