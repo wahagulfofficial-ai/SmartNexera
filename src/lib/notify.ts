@@ -10,6 +10,7 @@ export type LeadEmail = {
   whatsapp?: string | null;
   email?: string | null;
   industry?: string | null;
+  country?: string | null;
   service?: string | null;
   message?: string | null;
   source?: string | null;
@@ -68,6 +69,7 @@ export async function sendLeadNotification(lead: LeadEmail) {
       ["WhatsApp", lead.whatsapp],
       ["Email", lead.email],
       ["Industry", lead.industry],
+      ["Country", lead.country],
       ["Service", lead.service],
       ["Source", lead.source],
       ["Page", lead.pageUrl],

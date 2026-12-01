@@ -19,6 +19,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
     ["WhatsApp", lead.whatsapp],
     ["Email", lead.email],
     ["Industry", lead.industry],
+    ["Country", lead.country],
     ["Service", lead.service],
     ["Source", lead.source],
     ["Page", lead.page_url],

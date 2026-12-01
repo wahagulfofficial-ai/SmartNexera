@@ -9,7 +9,7 @@ const PAGE_SIZE = 25;
 
 type LeadRow = {
   id: string; name: string; business_name: string | null; whatsapp: string | null; email: string | null;
-  industry: string | null; service: string | null; status: string; source: string; created_at: string;
+  industry: string | null; country: string | null; service: string | null; status: string; source: string; created_at: string;
 };
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -18,7 +18,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const filters = readLeadFilters(sp);
   const page = Math.max(1, Number(sp.page) || 1);
   const query = applyLeadFilters(
-    leadsBase(supabase, "id, name, business_name, whatsapp, email, industry, service, status, source, created_at"),
+    leadsBase(supabase, "id, name, business_name, whatsapp, email, industry, country, service, status, source, created_at"),
     filters,
   )
     .order("created_at", { ascending: false })
@@ -58,6 +58,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <option value="homepage_form">Homepage form</option>
           <option value="contact_page">Contact page</option>
           <option value="service_page">Service pages</option>
+          <option value="gcc_page">GCC country pages</option>
         </select>
         <input type="date" name="from" defaultValue={filters.from} className={inputClass} aria-label="From date" />
         <div className="flex gap-2">
@@ -95,7 +96,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 </td>
                 <td className="px-4 py-3 text-slate-300">
                   {l.service ?? "—"}
-                  {l.industry && <p className="text-xs text-slate-500">{l.industry}</p>}
+                  {(l.industry || l.country) && <p className="text-xs text-slate-500">{[l.industry, l.country].filter(Boolean).join(" · ")}</p>}
                 </td>
                 <td className="px-4 py-3 text-xs text-slate-400">{l.source}</td>
                 <td className="px-4 py-3 text-xs text-slate-400">{new Date(l.created_at).toLocaleString("en-GB", { timeZone: "Asia/Qatar" })}</td>

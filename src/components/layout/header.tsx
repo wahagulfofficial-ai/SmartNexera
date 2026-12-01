@@ -41,6 +41,7 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
     { href: `${base}/about`, label: nav.about },
     { href: `${base}/ai-agents`, label: nav.aiAgents },
     { href: `${base}/industries`, label: nav.industries },
+    { href: `${base}/gcc`, label: nav.gcc },
     { href: `${base}/pricing`, label: nav.pricing },
     { href: `${base}/contact`, label: nav.contact },
   ];

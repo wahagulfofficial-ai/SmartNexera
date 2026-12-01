@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2, Send } from "lucide-react";
 import type { Dictionary } from "@/lib/i18n/dictionaries/en";
-import type { Locale } from "@/lib/i18n/config";
+import { pick, type Locale } from "@/lib/i18n/config";
+import { gccCountries } from "@/lib/data/gcc";
 
 type Props = {
   locale: Locale;
@@ -12,6 +13,7 @@ type Props = {
   industries: { key: string; title: string }[];
   services: { slug: string; title: string }[];
   defaultService?: string;
+  defaultCountry?: string;
   source?: string;
   /** Used to offer a prefilled WhatsApp message if sending fails */
   whatsappNumber?: string;
@@ -19,7 +21,7 @@ type Props = {
 
 type Errors = Partial<Record<"name" | "whatsapp" | "email", string>>;
 
-export function LeadForm({ locale, t, privacyHref, industries, services, defaultService, source = "website_form", whatsappNumber }: Props) {
+export function LeadForm({ locale, t, privacyHref, industries, services, defaultService, defaultCountry, source = "website_form", whatsappNumber }: Props) {
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error" | "rate">("idle");
   const [errors, setErrors] = useState<Errors>({});
   const startedAt = useRef<number>(0);
@@ -61,6 +63,7 @@ export function LeadForm({ locale, t, privacyHref, industries, services, default
           whatsapp: wa,
           email,
           industry: get("industry"),
+          country: get("country"),
           service: get("service"),
           message: get("message"),
           website: get("website"),
@@ -111,7 +114,7 @@ export function LeadForm({ locale, t, privacyHref, industries, services, default
         <input name="businessName" autoComplete="organization" maxLength={160} className={field} />
       </Field>
       <Field label={t.whatsapp} error={errors.whatsapp}>
-        <input name="whatsapp" type="tel" dir="ltr" autoComplete="tel" placeholder="+974 ..." maxLength={32} className={field} aria-invalid={!!errors.whatsapp} />
+        <input name="whatsapp" type="tel" dir="ltr" autoComplete="tel" placeholder={`${gccCountries.find((c) => c.slug === defaultCountry)?.dialCode ?? "+974"} ...`} maxLength={32} className={field} aria-invalid={!!errors.whatsapp} />
       </Field>
       <Field label={t.email} error={errors.email}>
         <input name="email" type="email" dir="ltr" autoComplete="email" maxLength={200} className={field} aria-invalid={!!errors.email} />
@@ -125,6 +128,16 @@ export function LeadForm({ locale, t, privacyHref, industries, services, default
           <option value={t.other}>{t.other}</option>
         </select>
       </Field>
+      <Field label={t.country}>
+        <select name="country" className={field} defaultValue={defaultCountry ? pick(gccCountries.find((c) => c.slug === defaultCountry)?.name, "en") ?? "" : ""}>
+          <option value="">{t.selectCountry}</option>
+          {gccCountries.map((c) => (
+            <option key={c.slug} value={c.name.en}>{c.flag} {pick(c.name, locale)}</option>
+          ))}
+          <option value="Other">{t.other}</option>
+        </select>
+      </Field>
+      <div className="sm:col-span-2">
       <Field label={t.service}>
         <select name="service" className={field} defaultValue={defaultService ?? ""}>
           <option value="">{t.selectService}</option>
@@ -134,6 +147,7 @@ export function LeadForm({ locale, t, privacyHref, industries, services, default
           <option value="custom-ai-solution">{t.other}</option>
         </select>
       </Field>
+      </div>
       <div className="sm:col-span-2">
         <Field label={t.message}>
           <textarea name="message" rows={4} maxLength={4000} className={field} />

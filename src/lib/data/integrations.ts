@@ -1,0 +1,21 @@
+/** Platforms we commonly connect to where an integration or API is available. Text only, no third-party logos. */
+export const integrations = [
+  "WhatsApp Business",
+  "Instagram",
+  "Facebook Messenger",
+  "Google Workspace",
+  "Microsoft 365",
+  "Google Calendar",
+  "Shopify",
+  "WooCommerce",
+  "WordPress",
+  "HubSpot",
+  "Zoho CRM",
+  "Salesforce",
+  "Zapier",
+  "Make",
+  "Google Sheets",
+  "Stripe",
+  "Slack",
+  "Odoo",
+];

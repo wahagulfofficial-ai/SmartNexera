@@ -16,6 +16,7 @@ export const leadSchema = z
       .or(z.literal("").transform(() => undefined)),
     email: z.string().trim().max(200).email("invalid_email").optional().or(z.literal("").transform(() => undefined)),
     industry: optionalText(100),
+    country: optionalText(60),
     service: optionalText(100),
     message: optionalText(4000),
     locale: optionalText(5),

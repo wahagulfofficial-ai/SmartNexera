@@ -5,7 +5,7 @@ import { applyLeadFilters, leadsBase, readLeadFilters } from "@/lib/admin/leads-
 export const dynamic = "force-dynamic";
 
 const columns = [
-  "created_at", "name", "business_name", "whatsapp", "email", "industry", "service", "message", "status", "notes",
+  "created_at", "name", "business_name", "whatsapp", "email", "industry", "country", "service", "message", "status", "notes",
   "source", "page_url", "referrer", "utm_source", "utm_medium", "utm_campaign", "locale",
 ] as const;
 

@@ -25,6 +25,7 @@ export function Footer({ locale, dict, services, whatsappHref, whatsappDisplay, 
     { href: `${base}/about`, label: dict.nav.about },
     { href: `${base}/ai-agents`, label: dict.nav.aiAgents },
     { href: `${base}/industries`, label: dict.nav.industries },
+    { href: `${base}/gcc`, label: dict.nav.gcc },
     { href: `${base}/pricing`, label: dict.nav.pricing },
     { href: `${base}/contact`, label: dict.nav.contact },
     { href: `${base}/privacy-policy`, label: dict.footer.privacy },
@@ -37,6 +38,7 @@ export function Footer({ locale, dict, services, whatsappHref, whatsappDisplay, 
         <div className="space-y-4">
           <Logo logoUrl={logoUrl} name={siteName} />
           <p className="text-sm leading-relaxed text-slate-400">{dict.footer.about}</p>
+          <p className="text-xs text-cyan">🇶🇦 🇦🇪 🇸🇦 🇰🇼 🇧🇭 🇴🇲 · {dict.footer.serving}</p>
           {socialLinks.length > 0 && (
             <div className="flex flex-wrap gap-3 text-sm">
               {socialLinks.map(([k, v]) => (
