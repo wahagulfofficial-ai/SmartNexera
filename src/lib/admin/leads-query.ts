@@ -18,7 +18,7 @@ export function applyLeadFilters<T extends { or: any; eq: any; ilike: any; gte: 
     const term = f.q.replace(/[%,()*\\]/g, " ").trim();
     if (term) {
       q = q.or(
-        ["name", "business_name", "email", "whatsapp", "message", "industry"].map((c) => `${c}.ilike.%${term}%`).join(","),
+        ["name", "business_name", "email", "whatsapp", "message", "industry", "country"].map((c) => `${c}.ilike.%${term}%`).join(","),
       );
     }
   }

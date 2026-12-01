@@ -17,6 +17,10 @@ import { isLocale, pick } from "@/lib/i18n/config";
 import { getAgents, getPricing, getServices, getSettings, getTestimonials } from "@/lib/content";
 import { whatsappLink } from "@/lib/whatsapp";
 import { getIcon } from "@/lib/icons";
+import { GccGrid } from "@/components/sections/gcc-section";
+import { ProcessSteps } from "@/components/sections/process-section";
+import { IntegrationsStrip } from "@/components/sections/integrations-strip";
+import { UseCases } from "@/components/sections/use-cases";
 
 const whyIcons = [Target, Languages, ShieldCheck, Zap, HeartHandshake, Rocket];
 
@@ -132,6 +136,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         </Container>
       </section>
 
+      {/* Use cases */}
+      <section className="py-20">
+        <Container>
+          <SectionHeading eyebrow={s.useCasesEyebrow} title={s.useCasesTitle} />
+          <UseCases items={s.useCases} note={s.useCasesNote} />
+        </Container>
+      </section>
+
       {/* Industries */}
       <section className="py-20">
         <Container>
@@ -151,6 +163,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         </Container>
       </section>
 
+      {/* GCC coverage */}
+      <section id="gcc" className="py-20">
+        <Container>
+          <SectionHeading eyebrow={s.gccEyebrow} title={s.gccTitle} text={s.gccText} />
+          <GccGrid locale={locale} citiesLabel={s.gccCities} viewLabel={s.gccView} />
+        </Container>
+      </section>
+
       {/* Why SmartNexera */}
       <section className="py-20">
         <Container>
@@ -167,6 +187,22 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
               );
             })}
           </div>
+        </Container>
+      </section>
+
+      {/* Process */}
+      <section className="py-20">
+        <Container>
+          <SectionHeading eyebrow={s.processEyebrow} title={s.processTitle} />
+          <ProcessSteps steps={s.process} />
+        </Container>
+      </section>
+
+      {/* Integrations */}
+      <section className="py-16">
+        <Container>
+          <SectionHeading eyebrow={s.integrationsEyebrow} title={s.integrationsTitle} text={s.integrationsText} />
+          <IntegrationsStrip />
         </Container>
       </section>
 

@@ -17,6 +17,7 @@ import { whatsappLink } from "@/lib/whatsapp";
 import { pageMetadata } from "@/lib/seo";
 import { DynamicIcon } from "@/components/ui/dynamic-icon";
 import { siteConfig } from "@/lib/site";
+import { gccCountries } from "@/lib/data/gcc";
 
 export const dynamicParams = true;
 
@@ -54,7 +55,7 @@ export default async function ServicePage({ params }: PageProps<"/[locale]/servi
           name: c.title,
           description: c.description,
           provider: { "@type": "Organization", name: settings.siteName, url: siteConfig.url },
-          areaServed: "Worldwide",
+          areaServed: gccCountries.map((c) => ({ "@type": "Country", name: c.name.en })),
           url: `${siteConfig.url}/${locale}/services/${slug}`,
         }}
       />

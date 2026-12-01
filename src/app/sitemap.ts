@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { locales } from "@/lib/i18n/config";
 import { siteConfig } from "@/lib/site";
 import { getServices } from "@/lib/content";
+import { gccCountries } from "@/lib/data/gcc";
 
 export const revalidate = 3600;
 
@@ -14,6 +15,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...services.map((s) => `/services/${s.slug}`),
     "/ai-agents",
     "/industries",
+    "/gcc",
+    ...gccCountries.map((c) => `/gcc/${c.slug}`),
     "/pricing",
     "/contact",
     "/privacy-policy",

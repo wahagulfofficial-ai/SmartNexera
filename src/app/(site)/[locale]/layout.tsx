@@ -13,6 +13,7 @@ import { getServices, getSettings } from "@/lib/content";
 import { formatWhatsAppDisplay, whatsappLink } from "@/lib/whatsapp";
 import { siteConfig } from "@/lib/site";
 import { pageMetadata } from "@/lib/seo";
+import { gccCountries } from "@/lib/data/gcc";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const arabic = Noto_Kufi_Arabic({ subsets: ["arabic"], variable: "--font-noto-arabic", display: "swap" });
@@ -56,12 +57,15 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
     url: siteConfig.url,
     logo: settings.logoUrl || `${siteConfig.url}/icon.svg`,
     slogan: siteConfig.tagline,
+    address: { "@type": "PostalAddress", addressLocality: "Doha", addressCountry: "QA" },
+    areaServed: gccCountries.map((c) => ({ "@type": "Country", name: c.name.en })),
     contactPoint: [
       {
         "@type": "ContactPoint",
         telephone: `+${settings.whatsappNumber}`,
         contactType: "customer service",
         availableLanguage: ["English", "Arabic"],
+        areaServed: gccCountries.map((c) => c.code),
       },
     ],
     ...(settings.contactEmail ? { email: settings.contactEmail } : {}),

@@ -10,6 +10,8 @@ import { isLocale } from "@/lib/i18n/config";
 import { getSettings } from "@/lib/content";
 import { whatsappLink } from "@/lib/whatsapp";
 import { pageMetadata } from "@/lib/seo";
+import { ProcessSteps } from "@/components/sections/process-section";
+import { GccGrid } from "@/components/sections/gcc-section";
 
 export async function generateMetadata({ params }: PageProps<"/[locale]/about">): Promise<Metadata> {
   const { locale } = await params;
@@ -71,6 +73,19 @@ export default async function AboutPage({ params }: PageProps<"/[locale]/about">
               </div>
             ))}
           </div>
+        </Container>
+      </section>
+      <section className="py-16">
+        <Container>
+          <h2 className="mb-8 text-center text-3xl font-bold">{dict.sections.processTitle}</h2>
+          <ProcessSteps steps={dict.sections.process} />
+        </Container>
+      </section>
+      <section className="py-16">
+        <Container>
+          <h2 className="mb-3 text-center text-3xl font-bold">{dict.sections.gccTitle}</h2>
+          <p className="mx-auto mb-8 max-w-2xl text-center text-slate-400">{dict.sections.gccText}</p>
+          <GccGrid locale={locale} citiesLabel={dict.sections.gccCities} viewLabel={dict.sections.gccView} />
         </Container>
       </section>
       <Cta

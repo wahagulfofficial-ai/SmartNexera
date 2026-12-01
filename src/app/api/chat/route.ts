@@ -28,10 +28,11 @@ const saveLeadTool: Anthropic.Beta.BetaTool = {
       email: { type: "string", description: "Email address, or empty string" },
       business_name: { type: "string", description: "Business name, or empty string" },
       industry: { type: "string", description: "Industry, or empty string" },
+      country: { type: "string", description: "Country (e.g. Qatar, UAE, Saudi Arabia, Kuwait, Bahrain, Oman), or empty string" },
       service: { type: "string", description: "Service or package they are interested in, or empty string" },
       notes: { type: "string", description: "Short summary of their needs" },
     },
-    required: ["name", "whatsapp", "email", "business_name", "industry", "service", "notes"],
+    required: ["name", "whatsapp", "email", "business_name", "industry", "country", "service", "notes"],
   },
 };
 
@@ -41,6 +42,7 @@ type LeadToolInput = {
   email: string;
   business_name: string;
   industry: string;
+  country: string;
   service: string;
   notes: string;
 };
@@ -170,6 +172,7 @@ export async function POST(request: Request) {
             email,
             business_name: clip(lead.business_name, 160),
             industry: clip(lead.industry, 100),
+            country: clip(lead.country, 60),
             service: clip(lead.service, 100),
             message: clip(lead.notes, 4000),
             source: "chatbot",
@@ -192,6 +195,7 @@ export async function POST(request: Request) {
             email,
             businessName: clip(lead.business_name, 160),
             industry: clip(lead.industry, 100),
+            country: clip(lead.country, 60),
             service: clip(lead.service, 100),
             message: clip(lead.notes, 4000),
             source: "chatbot",

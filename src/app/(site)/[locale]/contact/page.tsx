@@ -76,7 +76,11 @@ export default async function ContactPage({ params }: PageProps<"/[locale]/conta
             )}
             <div className="flex items-start gap-4 rounded-3xl border border-white/10 bg-white/[0.03] p-6">
               <MapPin className="h-7 w-7 shrink-0 text-cyan" />
-              <p className="text-slate-300">{pick(settings.address, locale)}</p>
+              <div>
+                <p className="font-semibold">{t.officeTitle}</p>
+                <p className="text-sm text-slate-300">{pick(settings.address, locale)}</p>
+                <p className="mt-1 text-sm text-slate-400">{t.officeText}</p>
+              </div>
             </div>
           </div>
           <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 sm:p-8 lg:col-span-2">
