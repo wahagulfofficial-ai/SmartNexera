@@ -10,6 +10,7 @@ Production website for SmartNexera: websites, AI chatbots, AI digital employees,
 - **SmartNexera AI Assistant:** floating chatbot backed by `/api/chat` (server-side only, API key never exposed). Recommends services, explains configured prices only, collects leads through a `save_lead` tool, redirects to WhatsApp, replies in English or Arabic (Urdu-ready). Conversations are logged to Supabase.
 - **WhatsApp everywhere:** floating button, header, hero, cards, contact page, with prefilled messages per topic (general, website, chatbot, digital employee, restaurant, custom AI, …). The number is configurable in the admin dashboard.
 - **Lead generation:** validated forms (client + server with Zod), honeypot + minimum fill time spam protection, per-IP rate limiting, lead source + page + referrer + UTM tracking, saved to Supabase.
+- **Lead emails:** every inquiry from the forms or the chatbot is also emailed (via Resend) to the inbox set in Admin > Settings. The address is stored privately and never shown on the site. A failed email never loses the lead.
 - **Admin dashboard (`/admin`):** Supabase email/password login restricted to admins; leads with search, filters, statuses (New, Contacted, Interested, Quotation Sent, Converted, Lost), notes and CSV export; AI agents, services, pricing and testimonials CRUD (with image uploads); chatbot conversations; website settings (WhatsApp number, logo, contact email, address, socials, hero text).
 - **Pricing:** configurable per plan. No prices are invented: empty price shows **Contact for Pricing**.
 - **Testimonials:** only published, admin-entered testimonials are shown; otherwise a clearly worded “coming soon” note.
@@ -53,7 +54,7 @@ npm run dev
 ### 2. Supabase
 
 1. Create a Supabase project.
-2. Run the SQL files in `supabase/migrations/` in order (SQL editor, or `supabase db push` with the Supabase CLI). This creates the tables, Row Level Security policies, the `public-assets` storage bucket and the default content.
+2. Run all SQL files in `supabase/migrations/` in order (SQL editor, or `supabase db push` with the Supabase CLI). This creates the tables, Row Level Security policies, the `public-assets` storage bucket and the default content.
 3. Create your admin user in **Authentication → Users → Add user** (email + password).
 4. Make that user an admin in the SQL editor:
    ```sql
@@ -71,6 +72,9 @@ npm run dev
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Supabase anon key (RLS protected) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **server only** | Inserts leads and chat logs from API routes |
 | `ANTHROPIC_API_KEY` | **server only** | AI assistant |
+| `RESEND_API_KEY` | **server only** | Emails each new lead (form + chatbot) |
+| `LEAD_NOTIFICATION_EMAIL` | server | Inbox for lead emails (Admin > Settings overrides it) |
+| `EMAIL_FROM` | server, optional | Sender; needs a domain verified in Resend to deliver to any inbox |
 | `AI_MODEL` | server, optional | Defaults to `claude-opus-5-5` |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | public, optional | Fallback WhatsApp number (default `97450063073`) |
 
@@ -98,3 +102,9 @@ Never commit `.env.local` or expose the service-role / AI keys to the browser.
 
 - Rate limiting is in-memory per server instance (good against bursts). For strict global limits, back `src/lib/rate-limit.ts` with Upstash Redis or Vercel KV.
 - Prices, integrations and testimonials are never invented. Configure them in the admin dashboard.
+
+### Lead email notifications
+
+1. Create a free account at [resend.com](https://resend.com) and an API key.
+2. Set `RESEND_API_KEY` and `LEAD_NOTIFICATION_EMAIL` in Vercel (or set the inbox in Admin > Settings).
+3. Without a verified domain, Resend only delivers to the address the Resend account was created with, so sign up with the inbox you want to receive leads at. After adding your domain in Resend, set `EMAIL_FROM` (e.g. `SmartNexera <leads@yourdomain.com>`) to deliver to any inbox.
