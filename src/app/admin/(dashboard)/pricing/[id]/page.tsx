@@ -24,7 +24,7 @@ export default async function PricingEdit({ params, searchParams }: { params: Pr
       <Flash searchParams={sp} />
       <form action={savePricing} className="space-y-5">
         <input type="hidden" name="id" value={plan?.id ?? ""} />
-        <Card className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
+        <Card className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-6">
           <Field label="Service key" hint="e.g. ai-chatbots"><input name="service_key" defaultValue={plan?.service_key ?? ""} className={inputClass} required /></Field>
           <Field label="Price" hint="Empty = Contact for Pricing"><input name="price" inputMode="decimal" defaultValue={plan?.price ?? ""} className={inputClass} /></Field>
           <Field label="Currency"><input name="currency" maxLength={3} defaultValue={plan?.currency ?? "QAR"} className={inputClass} /></Field>

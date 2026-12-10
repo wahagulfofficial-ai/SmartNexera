@@ -25,7 +25,7 @@ export default async function TestimonialEdit({ params, searchParams }: { params
       <Flash searchParams={sp} />
       <form action={saveTestimonial} className="space-y-5">
         <input type="hidden" name="id" value={t?.id ?? ""} />
-        <Card className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
+        <Card className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-6">
           <Field label="Client name"><input name="author_name" required defaultValue={t?.author_name ?? ""} className={inputClass} /></Field>
           <Field label="Role"><input name="author_role" defaultValue={t?.author_role ?? ""} className={inputClass} /></Field>
           <Field label="Company"><input name="company" defaultValue={t?.company ?? ""} className={inputClass} /></Field>

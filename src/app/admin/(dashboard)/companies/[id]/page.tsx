@@ -33,12 +33,12 @@ export default async function CompanyDetail({
       </Link>
       <PageHeader title={c.name} />
       <Flash searchParams={sp} />
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <form action={updateCompanyAction} className="lg:col-span-2">
           <input type="hidden" name="id" value={c.id} />
           <fieldset disabled={!writable}>
             <Card>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {fields.map(([k, label]) => (
                   <Field key={k} label={label}><input name={k} defaultValue={c[k] ?? ""} className={inputClass} /></Field>
                 ))}

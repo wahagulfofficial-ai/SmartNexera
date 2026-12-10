@@ -13,7 +13,7 @@ export default async function ServicesAdmin({ searchParams }: { searchParams: Pr
       <PageHeader title="Services" action={<PrimaryLink href="/admin/services/new"><Plus className="h-4 w-4" /> Add service</PrimaryLink>} />
       <Flash searchParams={sp} />
       {error && <p className="text-sm text-red-400">{error.message}</p>}
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {(data ?? []).map((s) => {
           const Icon = getIcon(s.icon);
           return (

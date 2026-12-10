@@ -27,7 +27,7 @@ export default async function AgentEdit({ params, searchParams }: { params: Prom
       <Flash searchParams={sp} />
       <form action={saveAgent} className="space-y-5">
         <input type="hidden" name="id" value={agent?.id ?? ""} />
-        <Card className="grid gap-4 md:grid-cols-4">
+        <Card className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <Field label="Slug" hint="Leave empty to generate from the name">
             <input name="slug" defaultValue={agent?.slug ?? ""} className={inputClass} />
           </Field>
@@ -43,7 +43,7 @@ export default async function AgentEdit({ params, searchParams }: { params: Prom
             <input type="checkbox" name="is_active" defaultChecked={agent?.is_active ?? true} /> Visible on website
           </label>
         </Card>
-        <Card className="grid items-start gap-4 md:grid-cols-3">
+        <Card className="grid grid-cols-1 items-start gap-4 md:grid-cols-3">
           <div className="overflow-hidden rounded-xl border border-white/10">
             <AgentVisual icon={agent?.icon ?? "bot"} imageUrl={agent?.image_url} name="Preview" />
           </div>

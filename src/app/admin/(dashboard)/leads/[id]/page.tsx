@@ -126,7 +126,7 @@ export default async function LeadDetail({
           />
           <Card>
             <p className="mb-4 text-sm font-semibold text-cyan">Research and closing</p>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Field label="Research summary" hint="Verified facts first; label AI observations as such">
                 <textarea name="researchSummary" rows={5} defaultValue={lead.research_summary ?? ""} className={inputClass} />
               </Field>

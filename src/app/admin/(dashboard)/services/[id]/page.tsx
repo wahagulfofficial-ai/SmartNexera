@@ -27,7 +27,7 @@ export default async function ServiceEdit({ params, searchParams }: { params: Pr
       <Flash searchParams={sp} />
       <form action={saveService} className="space-y-5">
         <input type="hidden" name="id" value={service?.id ?? ""} />
-        <Card className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
+        <Card className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-6">
           <Field label="Slug (URL)"><input name="slug" defaultValue={service?.slug ?? ""} className={inputClass} /></Field>
           <Field label="Icon">
             <select name="icon" defaultValue={service?.icon ?? "bot"} className={inputClass}>
