@@ -16,10 +16,10 @@ export function LeadFields({
 }: { values?: LeadValues; services: string[]; staff: StaffOption[]; showCompanyExtras?: boolean }) {
   const v = (k: keyof LeadValues) => (values[k] === null || values[k] === undefined ? "" : String(values[k]));
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Card>
         <p className="mb-4 text-sm font-semibold text-cyan">Business and contact</p>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Business name"><input name="businessName" defaultValue={v("businessName")} className={inputClass} /></Field>
           <Field label="Website"><input name="website" defaultValue={v("website")} placeholder="example.qa" className={inputClass} /></Field>
           <Field label="Contact person"><input name="name" defaultValue={v("name")} className={inputClass} /></Field>
@@ -38,7 +38,7 @@ export function LeadFields({
       </Card>
       <Card>
         <p className="mb-4 text-sm font-semibold text-cyan">Sales</p>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Stage">
             <select name="stage" defaultValue={v("stage") || "new_lead"} className={inputClass}>
               {SALES_STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
@@ -74,7 +74,7 @@ export function LeadFields({
         </div>
       </Card>
       <Card className="lg:col-span-2">
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Field label="Enquiry / message"><textarea name="message" rows={4} defaultValue={v("message")} className={inputClass} /></Field>
           <Field label="Notes"><textarea name="notes" rows={4} defaultValue={v("notes")} className={inputClass} /></Field>
         </div>

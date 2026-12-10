@@ -99,7 +99,7 @@ export function Importer({ sources }: { sources: { key: string; label: string }[
             </div>
           </Card>
           <Card>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label="Lead source">
                 <select value={sourceKey} onChange={(e) => setSourceKey(e.target.value)} className={inputClass}>
                   {sources.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}

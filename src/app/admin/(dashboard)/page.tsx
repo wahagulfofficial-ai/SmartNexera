@@ -106,7 +106,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
           <AlertCircle className="h-4 w-4" /> {due} follow-up{due === 1 ? " is" : "s are"} due or overdue
         </Link>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => {
           const inner = (
             <>

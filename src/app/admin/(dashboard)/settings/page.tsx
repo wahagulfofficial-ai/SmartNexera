@@ -31,7 +31,7 @@ export default async function SettingsAdmin({ searchParams }: { searchParams: Pr
       <PageHeader title="Website settings" />
       <Flash searchParams={sp} />
       <form action={saveSettings} className="space-y-5">
-        <Card className="grid gap-4 md:grid-cols-3">
+        <Card className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Field label="WhatsApp number" hint={`International format. Currently: ${formatWhatsAppDisplay(wa)}`}>
             <input name="whatsappNumber" defaultValue={wa} required className={inputClass} dir="ltr" />
           </Field>
@@ -48,11 +48,11 @@ export default async function SettingsAdmin({ searchParams }: { searchParams: Pr
             <input name="notificationEmail" type="email" defaultValue={notificationEmail} placeholder={process.env.LEAD_NOTIFICATION_EMAIL ? "Using LEAD_NOTIFICATION_EMAIL" : "inbox@example.com"} className={inputClass} />
           </Field>
           <p className="text-xs text-slate-500 md:col-span-3">
-            Test link: <a href={whatsappLink(wa)} target="_blank" rel="noopener noreferrer" className="text-[#25D366] underline">{whatsappLink(wa)}</a>
+            Test link: <a href={whatsappLink(wa)} target="_blank" rel="noopener noreferrer" className="break-all text-[#25D366] underline">{whatsappLink(wa)}</a>
           </p>
         </Card>
 
-        <Card className="grid items-start gap-4 md:grid-cols-3">
+        <Card className="grid grid-cols-1 items-start gap-4 md:grid-cols-3">
           <div>
             <p className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-400">Logo</p>
             {s.logoUrl ? <img src={s.logoUrl} alt="Logo" className="h-12 w-auto rounded bg-white/5 p-1" /> : <p className="text-sm text-slate-500">Using the default SmartNexera logo.</p>}
@@ -66,7 +66,7 @@ export default async function SettingsAdmin({ searchParams }: { searchParams: Pr
           </div>
         </Card>
 
-        <Card className="grid gap-4 md:grid-cols-5">
+        <Card className="grid grid-cols-1 gap-4 md:grid-cols-5">
           {(["instagram", "facebook", "linkedin", "x", "tiktok"] as const).map((k) => (
             <Field key={k} label={k}>
               <input name={`social.${k}`} defaultValue={s.socials?.[k] ?? ""} placeholder="https://" className={inputClass} />

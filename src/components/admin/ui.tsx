@@ -54,7 +54,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-5 ${className}`}>{children}</div>;
+  return <div className={`min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] p-5 ${className}`}>{children}</div>;
 }
 
 type FieldDef = { name: string; label: string; type?: "text" | "textarea" | "list"; rows?: number };
@@ -62,7 +62,7 @@ type FieldDef = { name: string; label: string; type?: "text" | "textarea" | "lis
 /** Renders one column of inputs per locale. Values: { en: { field: value }, ar: {...} } */
 export function LocalizedFields({ fields, values }: { fields: FieldDef[]; values?: Record<string, Record<string, unknown> | undefined> | null }) {
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       {locales.map((l) => (
         <Card key={l}>
           <p className="mb-4 text-sm font-semibold text-cyan">{allLocales[l].label} {l === "en" ? "(required)" : "(optional)"}</p>

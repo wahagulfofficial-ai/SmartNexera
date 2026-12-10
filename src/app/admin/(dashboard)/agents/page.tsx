@@ -13,7 +13,7 @@ export default async function AgentsAdmin({ searchParams }: { searchParams: Prom
       <PageHeader title={`AI Agents (${data?.length ?? 0})`} action={<PrimaryLink href="/admin/agents/new"><Plus className="h-4 w-4" /> Add agent</PrimaryLink>} />
       <Flash searchParams={sp} />
       {error && <p className="text-sm text-red-400">{error.message}</p>}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {(data ?? []).map((a) => (
           <Link key={a.id} href={`/admin/agents/${a.id}`} className="overflow-hidden rounded-2xl border border-white/10 hover:border-cyan/40">
             <AgentVisual icon={a.icon} imageUrl={a.image_url} name={a.content?.en?.name ?? a.slug} />
