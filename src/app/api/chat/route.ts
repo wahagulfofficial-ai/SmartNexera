@@ -8,6 +8,7 @@ import { getSettings } from "@/lib/content";
 import { whatsappLink } from "@/lib/whatsapp";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { sendLeadNotification } from "@/lib/notify";
+import { createLead } from "@/lib/crm/records";
 
 export const maxDuration = 60;
 
@@ -164,30 +165,35 @@ export async function POST(request: Request) {
           });
           continue;
         }
-        const { data, error } = await db
-          .from("leads")
-          .insert({
+        const saved = await createLead(
+          db,
+          {
             name,
-            whatsapp,
+            phone: whatsapp,
             email,
-            business_name: clip(lead.business_name, 160),
+            businessName: clip(lead.business_name, 160),
             industry: clip(lead.industry, 100),
             country: clip(lead.country, 60),
             service: clip(lead.service, 100),
             message: clip(lead.notes, 4000),
-            source: "chatbot",
-            page_url: input.pageUrl?.slice(0, 500),
-            locale: input.locale,
-            ip_hash: hashIp(ip),
-            user_agent: request.headers.get("user-agent")?.slice(0, 300),
-          })
-          .select("id")
-          .single();
-        if (error) {
-          console.error("[chat] lead insert failed", error.message);
+            sourceKey: "chatbot",
+            consent: "inbound_enquiry",
+            consentEvidence: `Agreed to be contacted in website chat${input.pageUrl ? ` on ${input.pageUrl.slice(0, 300)}` : ""}`,
+            extra: {
+              page_url: input.pageUrl?.slice(0, 500),
+              locale: input.locale,
+              ip_hash: hashIp(ip),
+              user_agent: request.headers.get("user-agent")?.slice(0, 300),
+            },
+          },
+          { mode: "inbound" },
+        );
+        if (saved.status !== "created" && saved.status !== "merged") {
+          console.error("[chat] lead insert failed", saved.status === "error" ? saved.error : saved.status);
           results.push({ type: "tool_result", tool_use_id: tool.id, content: "Saving failed. Offer WhatsApp instead.", is_error: true });
         } else {
           leadSaved = true;
+          const data = { id: saved.leadId };
           await sendLeadNotification({
             id: data.id,
             name,
