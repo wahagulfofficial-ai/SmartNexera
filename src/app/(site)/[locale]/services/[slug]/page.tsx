@@ -8,7 +8,7 @@ import { LeadForm } from "@/components/forms/lead-form";
 import { Container } from "@/components/ui/container";
 import { ButtonLink } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
-import { JsonLd } from "@/components/seo/json-ld";
+import { BreadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { isLocale, locales, pick } from "@/lib/i18n/config";
 import { getService, getServices, getSettings } from "@/lib/content";
@@ -58,6 +58,13 @@ export default async function ServicePage({ params }: PageProps<"/[locale]/servi
           areaServed: gccCountries.map((c) => ({ "@type": "Country", name: c.name.en })),
           url: `${siteConfig.url}/${locale}/services/${slug}`,
         }}
+      />
+      <BreadcrumbJsonLd
+        items={[
+          { name: dict.nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: dict.nav.services, url: `${siteConfig.url}/${locale}/services` },
+          { name: c.title, url: `${siteConfig.url}/${locale}/services/${slug}` },
+        ]}
       />
       <PageHero eyebrow={dict.nav.services} title={c.title} text={c.short}>
         <div className="mt-8 flex flex-wrap justify-center gap-3">

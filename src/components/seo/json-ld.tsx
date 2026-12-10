@@ -7,3 +7,16 @@ export function JsonLd({ data }: { data: Record<string, unknown> }) {
     />
   );
 }
+
+/** BreadcrumbList structured data: pass the trail from home to the current page. */
+export function BreadcrumbJsonLd({ items }: { items: { name: string; url: string }[] }) {
+  return (
+    <JsonLd
+      data={{
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: it.url })),
+      }}
+    />
+  );
+}

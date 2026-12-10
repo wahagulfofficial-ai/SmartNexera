@@ -38,6 +38,10 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
   return {
     metadataBase: new URL(siteConfig.url),
     applicationName: siteConfig.name,
+    verification: {
+      ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+      ...(process.env.BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION } } : {}),
+    },
     ...pageMetadata({ locale, path: "", title: dict.meta.title, description: dict.meta.description, absoluteTitle: true }),
   };
 }
@@ -71,6 +75,15 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
     ...(settings.contactEmail ? { email: settings.contactEmail } : {}),
   };
 
+  const websiteJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: settings.siteName,
+    url: `${siteConfig.url}/${locale}`,
+    inLanguage: locale === "ar" ? "ar" : "en",
+    publisher: { "@type": "Organization", name: settings.siteName, url: siteConfig.url },
+  };
+
   return (
     <html lang={locale} dir={getDir(locale)} className={`${inter.variable} ${arabic.variable}`}>
       <body className="min-h-screen font-sans">
@@ -78,6 +91,7 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
           Skip to content
         </a>
         <JsonLd data={orgJsonLd} />
+        <JsonLd data={websiteJsonLd} />
         <Header
           locale={locale}
           nav={dict.nav}

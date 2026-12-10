@@ -1,8 +1,8 @@
 export const en = {
   meta: {
-    title: "SmartNexera | Websites, AI Chatbots, AI Agents and Business Automation",
+    title: "SmartNexera | AI Chatbots, AI Agents & Websites in Qatar",
     description:
-      "SmartNexera builds modern websites, AI chatbots, AI digital employees, AI agents and business automation for businesses across the GCC: Qatar, UAE, Saudi Arabia, Kuwait, Bahrain and Oman.",
+      "Websites, AI chatbots, AI agents and business automation for companies in Qatar, UAE, Saudi Arabia, Kuwait, Bahrain and Oman. English and Arabic.",
   },
   nav: {
     home: "Home",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  SearchCheck,
   BarChart3, Bot, Briefcase, Building2, CalendarDays, CheckSquare, ClipboardList, FileText, FolderKanban, Inbox,
   KanbanSquare, LayoutDashboard, Megaphone, MessageSquare, Plug, ScrollText, Search, Settings, Sparkles, Star, Tag,
   Users, Workflow,
@@ -48,6 +49,7 @@ const groups: Group[] = [
       { href: "/admin/pricing", label: "Pricing", icon: Tag, roles: ADMIN },
       { href: "/admin/agents", label: "Agent Catalogue", icon: Bot, roles: ADMIN },
       { href: "/admin/testimonials", label: "Testimonials", icon: Star, roles: ADMIN },
+      { href: "/admin/seo", label: "SEO Health", icon: SearchCheck, roles: ADMIN },
     ],
   },
   {
