@@ -4,38 +4,62 @@ import { chatSchema } from "@/lib/validation";
 import { getClientIp, hashIp, rateLimit } from "@/lib/rate-limit";
 import { buildSystemPrompt } from "@/lib/chat/system-prompt";
 import { getServiceClient } from "@/lib/supabase/admin";
-import { getSettings } from "@/lib/content";
 import { whatsappLink } from "@/lib/whatsapp";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { sendLeadNotification } from "@/lib/notify";
 import { createLead } from "@/lib/crm/records";
+import { getServices, getSettings } from "@/lib/content";
+import {
+  BUDGET_STATUSES,
+  TIMELINES,
+  qualificationSummary,
+  scoreLead,
+  stageForScore,
+  type BudgetStatus,
+  type Timeline,
+} from "@/lib/chat/qualify";
 
 export const maxDuration = 60;
 
 const MODEL = process.env.AI_MODEL || "claude-opus-5-5";
 const MAX_TOOL_ROUNDS = 3;
 
-const saveLeadTool: Anthropic.Beta.BetaTool = {
-  name: "save_lead",
-  description:
-    "Save an interested visitor as a lead for the SmartNexera team. Call this only after the visitor has shared their name and at least a WhatsApp number or email, and agreed to be contacted.",
-  strict: true,
-  input_schema: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      name: { type: "string", description: "Visitor's name" },
-      whatsapp: { type: "string", description: "WhatsApp number in international format, or empty string" },
-      email: { type: "string", description: "Email address, or empty string" },
-      business_name: { type: "string", description: "Business name, or empty string" },
-      industry: { type: "string", description: "Industry, or empty string" },
-      country: { type: "string", description: "Country (e.g. Qatar, UAE, Saudi Arabia, Kuwait, Bahrain, Oman), or empty string" },
-      service: { type: "string", description: "Service or package they are interested in, or empty string" },
-      notes: { type: "string", description: "Short summary of their needs" },
+function buildSaveLeadTool(serviceSlugs: string[]): Anthropic.Beta.BetaTool {
+  return {
+    name: "save_lead",
+    description:
+      "Save or update the visitor as a qualified lead for the SmartNexera sales team. Call it once the visitor has shared their name and a WhatsApp number or email and agreed to be contacted. Call it again later in the same chat if you learn more (timeline, budget, demo request); it updates the same lead. Use \"unknown\" or empty strings for anything the visitor has not told you. Never guess.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        name: { type: "string", description: "Visitor's name" },
+        whatsapp: { type: "string", description: "WhatsApp number in international format, or empty string" },
+        email: { type: "string", description: "Email address, or empty string" },
+        business_name: { type: "string", description: "Business name, or empty string" },
+        industry: { type: "string", description: "Industry, or empty string" },
+        country: { type: "string", description: "Country (e.g. Qatar, UAE, Saudi Arabia, Kuwait, Bahrain, Oman), or empty string" },
+        needs: { type: "string", description: "One or two sentences on the visitor's problem and goal, in English" },
+        recommended_service: {
+          type: "string",
+          enum: [...serviceSlugs, "none"],
+          description: "The catalogue service that best fits, or none",
+        },
+        timeline: { type: "string", enum: [...TIMELINES], description: "When they want to start, as the visitor said it" },
+        budget: { type: "string", enum: [...BUDGET_STATUSES], description: "has_budget only if they said they have budget set aside" },
+        budget_note: { type: "string", description: "Budget in the visitor's words, or empty string" },
+        decision_maker: { type: "string", enum: ["yes", "no", "unknown"], description: "Whether the visitor makes the buying decision" },
+        demo_requested: { type: "boolean", description: "True if the visitor asked for a demo, meeting or call" },
+        preferred_time: { type: "string", description: "Preferred day/time for the call or demo, or empty string" },
+      },
+      required: [
+        "name", "whatsapp", "email", "business_name", "industry", "country", "needs", "recommended_service",
+        "timeline", "budget", "budget_note", "decision_maker", "demo_requested", "preferred_time",
+      ],
     },
-    required: ["name", "whatsapp", "email", "business_name", "industry", "country", "service", "notes"],
-  },
-};
+  };
+}
 
 type LeadToolInput = {
   name: string;
@@ -44,8 +68,14 @@ type LeadToolInput = {
   business_name: string;
   industry: string;
   country: string;
-  service: string;
-  notes: string;
+  needs: string;
+  recommended_service: string;
+  timeline: string;
+  budget: string;
+  budget_note: string;
+  decision_maker: string;
+  demo_requested: boolean;
+  preferred_time: string;
 };
 
 const clip = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -100,8 +130,17 @@ export async function POST(request: Request) {
     }
   }
 
+  // A lead saved earlier in this chat is updated instead of duplicated.
+  let leadId: string | null = null;
+  if (db && conversationId) {
+    const { data } = await db.from("conversations").select("lead_id").eq("id", conversationId).maybeSingle();
+    leadId = (data?.lead_id as string | null) ?? null;
+  }
+
   const client = new Anthropic();
-  const system = await buildSystemPrompt(locale);
+  const [system, services] = await Promise.all([buildSystemPrompt(locale), getServices()]);
+  const serviceSlugs = services.map((sv) => sv.slug);
+  const saveLeadTool = buildSaveLeadTool(serviceSlugs);
   const messages: Anthropic.Beta.BetaMessageParam[] = input.messages.map((m) => ({ role: m.role, content: m.content }));
   let leadSaved = false;
   let reply = "";
@@ -157,14 +196,52 @@ export async function POST(request: Request) {
           });
           continue;
         }
-        if (!db || leadSaved) {
-          results.push({
-            type: "tool_result",
-            tool_use_id: tool.id,
-            content: leadSaved ? "Lead already saved." : "Lead storage unavailable. Ask the visitor to contact us on WhatsApp instead.",
-          });
+        if (!db) {
+          results.push({ type: "tool_result", tool_use_id: tool.id, content: "Lead storage unavailable. Ask the visitor to contact us on WhatsApp instead." });
           continue;
         }
+
+        const timeline: Timeline = (TIMELINES as readonly string[]).includes(lead.timeline ?? "") ? (lead.timeline as Timeline) : "unknown";
+        const budget: BudgetStatus = (BUDGET_STATUSES as readonly string[]).includes(lead.budget ?? "") ? (lead.budget as BudgetStatus) : "unknown";
+        const recommended = lead.recommended_service && serviceSlugs.includes(lead.recommended_service) ? lead.recommended_service : null;
+        const q = {
+          hasContact: true,
+          hasBusiness: Boolean(clip(lead.business_name, 160)),
+          needClear: (clip(lead.needs, 1000)?.length ?? 0) >= 15,
+          recommendedService: recommended,
+          timeline,
+          budget,
+          decisionMaker: lead.decision_maker === "yes" ? true : lead.decision_maker === "no" ? false : null,
+          demoRequested: lead.demo_requested === true,
+          needs: clip(lead.needs, 1000),
+          budgetNote: clip(lead.budget_note, 200),
+          preferredTime: clip(lead.preferred_time, 120),
+        };
+        const { score, breakdown } = scoreLead(q);
+        const summary = qualificationSummary(q, breakdown, score);
+        const followUp = q.demoRequested ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : null;
+
+        if (leadId) {
+          // Second call in the same chat: refresh the qualification on the same lead.
+          const { data: current } = await db.from("leads").select("stage, score").eq("id", leadId).maybeSingle();
+          const patch: Record<string, unknown> = { score, recommended_service: recommended };
+          if (current?.stage === "new_lead" && stageForScore(score) === "qualified") patch.stage = "qualified";
+          if (followUp) patch.next_follow_up_at = followUp;
+          await db.from("leads").update(patch).eq("id", leadId);
+          await db.from("lead_activities").insert({ lead_id: leadId, kind: "system", body: summary.slice(0, 8000), actor_label: "AI sales chat" });
+          if (q.demoRequested) {
+            await db.from("notifications").insert({
+              kind: "demo_request",
+              title: `Demo requested: ${clip(lead.business_name, 160) ?? name}`,
+              body: q.preferredTime ? `Preferred time: ${q.preferredTime}` : "No preferred time given",
+              link: `/admin/leads/${leadId}`,
+            });
+          }
+          leadSaved = true;
+          results.push({ type: "tool_result", tool_use_id: tool.id, content: "Lead updated. Continue helping the visitor." });
+          continue;
+        }
+
         const saved = await createLead(
           db,
           {
@@ -174,12 +251,16 @@ export async function POST(request: Request) {
             businessName: clip(lead.business_name, 160),
             industry: clip(lead.industry, 100),
             country: clip(lead.country, 60),
-            service: clip(lead.service, 100),
-            message: clip(lead.notes, 4000),
+            service: recommended ? services.find((sv) => sv.slug === recommended)?.content.en.title ?? recommended : null,
+            message: q.needs,
             sourceKey: "chatbot",
             consent: "inbound_enquiry",
             consentEvidence: `Agreed to be contacted in website chat${input.pageUrl ? ` on ${input.pageUrl.slice(0, 300)}` : ""}`,
+            score,
+            stage: stageForScore(score),
+            nextFollowUpAt: followUp,
             extra: {
+              recommended_service: recommended,
               page_url: input.pageUrl?.slice(0, 500),
               locale: input.locale,
               ip_hash: hashIp(ip),
@@ -191,26 +272,33 @@ export async function POST(request: Request) {
         if (saved.status !== "created" && saved.status !== "merged") {
           console.error("[chat] lead insert failed", saved.status === "error" ? saved.error : saved.status);
           results.push({ type: "tool_result", tool_use_id: tool.id, content: "Saving failed. Offer WhatsApp instead.", is_error: true });
-        } else {
-          leadSaved = true;
-          const data = { id: saved.leadId };
-          await sendLeadNotification({
-            id: data.id,
-            name,
-            whatsapp,
-            email,
-            businessName: clip(lead.business_name, 160),
-            industry: clip(lead.industry, 100),
-            country: clip(lead.country, 60),
-            service: clip(lead.service, 100),
-            message: clip(lead.notes, 4000),
-            source: "chatbot",
-            pageUrl: input.pageUrl,
-            locale: input.locale,
-          });
-          if (conversationId) await db.from("conversations").update({ lead_id: data.id }).eq("id", conversationId);
-          results.push({ type: "tool_result", tool_use_id: tool.id, content: "Lead saved. Thank the visitor and tell them the team will contact them soon." });
+          continue;
         }
+        leadId = saved.leadId;
+        leadSaved = true;
+        await db.from("lead_activities").insert({ lead_id: leadId, kind: "system", body: summary.slice(0, 8000), actor_label: "AI sales chat" });
+        if (conversationId) await db.from("conversations").update({ lead_id: leadId }).eq("id", conversationId);
+        await sendLeadNotification({
+          id: leadId,
+          name,
+          whatsapp,
+          email,
+          businessName: clip(lead.business_name, 160),
+          industry: clip(lead.industry, 100),
+          country: clip(lead.country, 60),
+          service: recommended,
+          message: summary,
+          source: "chatbot",
+          pageUrl: input.pageUrl,
+          locale: input.locale,
+        });
+        results.push({
+          type: "tool_result",
+          tool_use_id: tool.id,
+          content: q.demoRequested
+            ? "Lead saved with the demo request. Tell the visitor the team will contact them to confirm a time. Do not say the demo is booked."
+            : "Lead saved. Thank the visitor and tell them the team will contact them soon.",
+        });
       }
       messages.push({ role: "user", content: results });
     }

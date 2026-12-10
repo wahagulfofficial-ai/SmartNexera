@@ -24,7 +24,8 @@ const groups: Group[] = [
     label: "Sales",
     items: [
       { href: "/admin", label: "Overview", icon: LayoutDashboard },
-      { href: "/admin/agent-team", label: "AI Agent Team", icon: Sparkles, phase: 3 },
+      { href: "/admin/assistant", label: "AI Sales Assistant", icon: Sparkles },
+      { href: "/admin/agent-team", label: "AI Agent Team", icon: Bot, phase: 3 },
       { href: "/admin/lead-finder", label: "Lead Finder", icon: Search, phase: 3 },
       { href: "/admin/research", label: "Business Research", icon: ClipboardList, phase: 3 },
       { href: "/admin/leads", label: "CRM", icon: Users },
