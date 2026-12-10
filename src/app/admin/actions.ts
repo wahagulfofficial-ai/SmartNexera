@@ -3,12 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/admin/auth";
+import { requireAdmin, requireStaff } from "@/lib/admin/auth";
 import { bool, int, readLocalized, slugify, str } from "@/lib/admin/form-utils";
 import { normalizeWhatsAppNumber } from "@/lib/whatsapp";
 import { iconNames } from "@/lib/icons";
 
-const LEAD_STATUSES = ["new", "contacted", "interested", "quotation_sent", "converted", "lost"] as const;
 const uuid = z.string().uuid();
 
 function refreshSite() {
@@ -34,39 +33,9 @@ async function uploadImage(supabase: Awaited<ReturnType<typeof requireAdmin>>["s
 /* ------------------------------- Auth ------------------------------- */
 
 export async function signOut() {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireStaff();
   await supabase.auth.signOut();
   redirect("/admin/login");
-}
-
-/* ------------------------------- Leads ------------------------------ */
-
-export async function updateLead(formData: FormData) {
-  const { supabase } = await requireAdmin();
-  const id = uuid.parse(str(formData, "id"));
-  const status = z.enum(LEAD_STATUSES).parse(str(formData, "status"));
-  const notes = str(formData, "notes", 8000);
-  const { error } = await supabase.from("leads").update({ status, notes }).eq("id", id);
-  if (error) fail(`/admin/leads/${id}`, error.message);
-  revalidatePath("/admin/leads");
-  redirect(`/admin/leads/${id}?saved=1`);
-}
-
-export async function updateLeadStatus(formData: FormData) {
-  const { supabase } = await requireAdmin();
-  const id = uuid.parse(str(formData, "id"));
-  const status = z.enum(LEAD_STATUSES).parse(str(formData, "status"));
-  await supabase.from("leads").update({ status }).eq("id", id);
-  revalidatePath("/admin/leads");
-  revalidatePath("/admin");
-}
-
-export async function deleteLead(formData: FormData) {
-  const { supabase } = await requireAdmin();
-  const id = uuid.parse(str(formData, "id"));
-  await supabase.from("leads").delete().eq("id", id);
-  revalidatePath("/admin/leads");
-  redirect("/admin/leads?deleted=1");
 }
 
 /* ------------------------------- Agents ----------------------------- */
