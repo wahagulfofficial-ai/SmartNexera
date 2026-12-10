@@ -220,17 +220,17 @@ export const en = {
     consent: "By submitting, you agree to our privacy policy.",
   },
   chat: {
-    title: "SmartNexera AI Assistant",
-    subtitle: "Usually replies instantly",
+    title: "SmartNexera AI Sales Assistant",
+    subtitle: "Get a recommendation in 2 minutes",
     greeting:
-      "Hello! I am the SmartNexera AI Assistant. Tell me about your business and I will recommend the right website, AI or automation solution.",
+      "Hello! I am the SmartNexera AI Sales Assistant. Tell me about your business and I will recommend the right website, AI or automation solution, and set up a free consultation if you like.",
     placeholder: "Type your message...",
     send: "Send",
     open: "Chat with our AI assistant",
     close: "Close chat",
     error: "Sorry, I could not respond right now. Please try again or contact us on WhatsApp.",
     continueWhatsApp: "Continue on WhatsApp",
-    suggestions: ["What services do you offer?", "I need a website", "AI for my restaurant", "How much does it cost?"],
+    suggestions: ["Which solution fits my business?", "Book a free demo", "AI for my restaurant", "How much does it cost?"],
     disclaimer: "AI assistant. Responses may not be perfect.",
   },
   footer: {
