@@ -8,7 +8,7 @@ import { LeadForm } from "@/components/forms/lead-form";
 import { Container } from "@/components/ui/container";
 import { ButtonLink } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
-import { JsonLd } from "@/components/seo/json-ld";
+import { BreadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { isLocale, locales, pick } from "@/lib/i18n/config";
 import { getServices, getSettings } from "@/lib/content";
@@ -60,6 +60,13 @@ export default async function CountryPage({ params }: PageProps<"/[locale]/gcc/[
           address: { "@type": "PostalAddress", addressLocality: "Doha", addressCountry: "QA" },
           telephone: `+${settings.whatsappNumber}`,
         }}
+      />
+      <BreadcrumbJsonLd
+        items={[
+          { name: dict.nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: dict.nav.gcc, url: `${siteConfig.url}/${locale}/gcc` },
+          { name, url: `${siteConfig.url}/${locale}/gcc/${c.slug}` },
+        ]}
       />
       <PageHero eyebrow={`${c.flag} ${name}`} title={`${t.countryTitle} ${name}`} text={pick(c.intro, locale)}>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
