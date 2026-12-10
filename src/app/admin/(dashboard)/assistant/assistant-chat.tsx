@@ -104,6 +104,7 @@ export function AssistantChat({ configured }: { configured: boolean }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           maxLength={4000}
+          dir="auto"
           placeholder="Ask about your leads…"
           aria-label="Message"
           disabled={!configured}

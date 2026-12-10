@@ -180,6 +180,7 @@ export function ChatWidget({ locale, t, whatsappHref }: { locale: Locale; t: Dic
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={t.placeholder}
                 maxLength={2000}
+                dir="auto"
                 className="min-w-0 flex-1 rounded-xl border border-white/10 bg-navy px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-cyan/50 focus:outline-none"
                 aria-label={t.placeholder}
               />
@@ -210,6 +211,7 @@ function Bubble({ role, children }: { role: "user" | "assistant"; children: Reac
   return (
     <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
       <div
+        dir="auto"
         className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
           mine ? "rounded-ee-md bg-brand text-white" : "rounded-es-md bg-white/5 text-slate-100"
         }`}
