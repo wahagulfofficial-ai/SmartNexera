@@ -54,13 +54,24 @@ const BUDGET_LABEL: Record<BudgetStatus, string> = {
   unknown: "Not stated",
 };
 
+export const CHAT_LANGUAGES = ["english", "arabic", "urdu", "hindi", "other"] as const;
+export type ChatLanguage = (typeof CHAT_LANGUAGES)[number];
+const LANGUAGE_LABEL: Record<ChatLanguage, string> = {
+  english: "English",
+  arabic: "Arabic",
+  urdu: "Urdu",
+  hindi: "Hindi",
+  other: "Other",
+};
+
 export function qualificationSummary(
-  q: Qualification & { needs: string | null; budgetNote: string | null; preferredTime: string | null },
+  q: Qualification & { needs: string | null; budgetNote: string | null; preferredTime: string | null; language?: ChatLanguage | null },
   breakdown: ScoreItem[],
   score: number,
 ): string {
   const lines = [
     `AI sales chat qualification (score ${score}/100)`,
+    q.language ? `Chat language: ${LANGUAGE_LABEL[q.language]} (reply in this language)` : null,
     q.needs ? `Needs: ${q.needs}` : null,
     q.recommendedService ? `Recommended service: ${q.recommendedService}` : null,
     `Timeline: ${TIMELINE_LABEL[q.timeline]}`,

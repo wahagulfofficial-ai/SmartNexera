@@ -32,3 +32,16 @@ describe("qualificationSummary", () => {
     expect(s).toMatch(/score 25\/100/);
   });
 });
+
+describe("qualificationSummary language", () => {
+  it("records the chat language so the team replies in it", () => {
+    const q = { ...base, needs: "WhatsApp orders", budgetNote: null, preferredTime: null, language: "urdu" as const };
+    const { score, breakdown } = scoreLead(q);
+    expect(qualificationSummary(q, breakdown, score)).toContain("Chat language: Urdu");
+  });
+  it("omits the line when the language is unknown", () => {
+    const q = { ...base, needs: null, budgetNote: null, preferredTime: null };
+    const { score, breakdown } = scoreLead(q);
+    expect(qualificationSummary(q, breakdown, score)).not.toContain("Chat language");
+  });
+});

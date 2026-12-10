@@ -13,6 +13,8 @@ import {
   BUDGET_STATUSES,
   TIMELINES,
   qualificationSummary,
+  CHAT_LANGUAGES,
+  type ChatLanguage,
   scoreLead,
   stageForScore,
   type BudgetStatus,
@@ -52,10 +54,15 @@ function buildSaveLeadTool(serviceSlugs: string[]): Anthropic.Beta.BetaTool {
         decision_maker: { type: "string", enum: ["yes", "no", "unknown"], description: "Whether the visitor makes the buying decision" },
         demo_requested: { type: "boolean", description: "True if the visitor asked for a demo, meeting or call" },
         preferred_time: { type: "string", description: "Preferred day/time for the call or demo, or empty string" },
+        language: {
+          type: "string",
+          enum: [...CHAT_LANGUAGES],
+          description: "The language the visitor is chatting in (Roman Urdu counts as urdu, Hinglish as hindi)",
+        },
       },
       required: [
         "name", "whatsapp", "email", "business_name", "industry", "country", "needs", "recommended_service",
-        "timeline", "budget", "budget_note", "decision_maker", "demo_requested", "preferred_time",
+        "timeline", "budget", "budget_note", "decision_maker", "demo_requested", "preferred_time", "language",
       ],
     },
   };
@@ -76,6 +83,7 @@ type LeadToolInput = {
   decision_maker: string;
   demo_requested: boolean;
   preferred_time: string;
+  language: string;
 };
 
 const clip = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -216,6 +224,7 @@ export async function POST(request: Request) {
           needs: clip(lead.needs, 1000),
           budgetNote: clip(lead.budget_note, 200),
           preferredTime: clip(lead.preferred_time, 120),
+          language: (CHAT_LANGUAGES as readonly string[]).includes(lead.language ?? "") ? (lead.language as ChatLanguage) : null,
         };
         const { score, breakdown } = scoreLead(q);
         const summary = qualificationSummary(q, breakdown, score);
@@ -263,6 +272,7 @@ export async function POST(request: Request) {
               recommended_service: recommended,
               page_url: input.pageUrl?.slice(0, 500),
               locale: input.locale,
+              chat_language: q.language,
               ip_hash: hashIp(ip),
               user_agent: request.headers.get("user-agent")?.slice(0, 300),
             },
