@@ -75,7 +75,7 @@ The prompt also forbids invented facts, KPIs, policies, prices and citations, an
 ## Pricing and payment (confirmed by the owner)
 
 - 30 days free, no card, then **USD 5 per active user per month** (confirmed: per user, not per company). Stored in `saas_plans` and editable in `/admin/workspaces`.
-- Grace period: **7 days** (confirmed). Read-only retention after that: 60 days placeholder, still to be approved.
+- Grace period: **7 days** (confirmed). Read-only retention after that: **30 days** (confirmed), with data kept.
 - Payment: **Fawran** (Qatar instant bank transfer) to the owner's account, set in `/admin/workspaces`. Fawran has no card checkout or webhooks, so each transfer is confirmed by a SmartNexera admin after checking the bank. The customer's report alone never activates anything, the amount is computed in the database, and a transfer reference can only be used once.
 - Invited users are not billed until they join. Deactivated users stop counting from the next period.
 - Nobody is charged automatically; customers choose when to pay and for how many months (1, 3, 6 or 12).
