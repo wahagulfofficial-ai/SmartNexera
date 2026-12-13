@@ -8,7 +8,7 @@ import { buildAssistantPrompt } from "@/lib/workspace/prompt";
 import {
   AttachmentError,
   MAX_FILES_PER_MESSAGE,
-  MAX_FILE_BYTES,
+  MAX_TOTAL_BYTES,
   attachmentBlock,
   extractFile,
   type ExtractedFile,
@@ -30,8 +30,10 @@ type AttachmentRow = {
   file_name: string;
   file_type: string;
   page_count: number | null;
-  text_content: string;
+  text_content: string | null;
   truncated: boolean;
+  media_type: string | null;
+  image_base64: string | null;
 };
 
 const tools: Anthropic.Beta.BetaTool[] = [
@@ -93,13 +95,13 @@ export async function POST(request: Request) {
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "validation" }, { status: 422 });
   if (files.length > MAX_FILES_PER_MESSAGE) return NextResponse.json({ error: "too_many_files" }, { status: 422 });
-  if (files.reduce((n, f) => n + f.size, 0) > MAX_FILE_BYTES) {
+  if (files.reduce((n, f) => n + f.size, 0) > MAX_TOTAL_BYTES) {
     return NextResponse.json({ error: "file_too_large", fileName: files[files.length - 1]?.name ?? "" }, { status: 422 });
   }
   if (!parsed.data.message && files.length === 0) return NextResponse.json({ error: "validation" }, { status: 422 });
   const input = {
     ...parsed.data,
-    message: parsed.data.message || (files.length === 1 ? "Please review the attached document." : "Please review the attached documents."),
+    message: parsed.data.message || (files.length === 1 ? "Please review the attached file." : "Please review the attached files."),
   };
 
   // Membership, workspace and access are read with the user's own session, so RLS applies.
@@ -175,6 +177,8 @@ export async function POST(request: Request) {
         page_count: f.pageCount,
         text_content: f.text,
         truncated: f.truncated,
+        media_type: f.image?.mediaType ?? null,
+        image_base64: f.image?.base64 ?? null,
       })),
     );
     if (attErr) {
@@ -194,7 +198,7 @@ export async function POST(request: Request) {
       .limit(HISTORY),
     supabase
       .from("assistant_attachments")
-      .select("message_id, file_name, file_type, page_count, text_content, truncated")
+      .select("message_id, file_name, file_type, page_count, text_content, truncated, media_type, image_base64")
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: true }),
   ]);
@@ -202,16 +206,29 @@ export async function POST(request: Request) {
   for (const a of (attachmentRows ?? []) as AttachmentRow[]) {
     byMessage.set(a.message_id, [...(byMessage.get(a.message_id) ?? []), a]);
   }
-  let lastDocBlock: Anthropic.Beta.BetaTextBlockParam | null = null;
+  type DocBlock = Anthropic.Beta.BetaTextBlockParam | Anthropic.Beta.BetaImageBlockParam;
+  let lastDocBlock: DocBlock | null = null;
   const messages: Anthropic.Beta.BetaMessageParam[] = (history ?? []).reverse().map((m) => {
     const docs = m.role === "user" ? byMessage.get(m.id as number) : undefined;
     if (!docs?.length) return { role: m.role as "user" | "assistant", content: m.content as string };
-    const blocks: Anthropic.Beta.BetaTextBlockParam[] = docs.map((d) => ({ type: "text", text: attachmentBlock(d) }));
+    const blocks: DocBlock[] = docs.flatMap((d): DocBlock[] =>
+      d.image_base64 && d.media_type
+        ? [
+            { type: "text", text: `<attached_image name="${d.file_name.replace(/"/g, "'")}" />` },
+            {
+              type: "image",
+              source: { type: "base64", media_type: d.media_type as "image/jpeg" | "image/png" | "image/webp" | "image/gif", data: d.image_base64 },
+            },
+          ]
+        : d.text_content
+          ? [{ type: "text", text: attachmentBlock({ ...d, text_content: d.text_content }) }]
+          : [],
+    );
     lastDocBlock = blocks[blocks.length - 1];
     return { role: "user" as const, content: [...blocks, { type: "text", text: m.content as string }] };
   });
   // Cache up to the newest document, so follow-up questions about it are cheaper.
-  if (lastDocBlock) (lastDocBlock as Anthropic.Beta.BetaTextBlockParam).cache_control = { type: "ephemeral" };
+  if (lastDocBlock) (lastDocBlock as DocBlock).cache_control = { type: "ephemeral" };
   while (messages.length && messages[0].role !== "user") messages.shift();
 
   const system = buildAssistantPrompt({

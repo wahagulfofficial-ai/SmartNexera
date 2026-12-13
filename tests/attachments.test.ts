@@ -30,7 +30,7 @@ describe("attachments", () => {
 
   it("checks the file's bytes, not just its name", async () => {
     await expect(extractFile(fixture("report.docx", "report.pdf"))).rejects.toMatchObject({ code: "unsupported" });
-    await expect(extractFile(new File(["hello"], "notes.txt"))).rejects.toBeInstanceOf(AttachmentError);
+    await expect(extractFile(new File(["hello"], "notes.exe"))).rejects.toBeInstanceOf(AttachmentError);
     expect(detectType("a.doc", new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]))).toBe("doc");
   });
 
@@ -51,5 +51,49 @@ describe("attachments", () => {
     expect(block).toContain("3 pages");
     expect(block).toContain("text cut");
     expect(block).toContain("body");
+  });
+});
+
+describe("more attachment types", () => {
+  it("reads every sheet of an Excel .xlsx file", async () => {
+    const out = await extractFile(fixture("work-orders.xlsx"));
+    expect(out.fileType).toBe("xlsx");
+    expect(out.pageCount).toBe(1);
+    expect(out.text).toContain("## Sheet: Work Orders");
+    expect(out.text).toContain("WO | Asset | Status");
+    expect(out.text).toContain("1042 | AHU-3 & fan |  | Overdue");
+  });
+
+  it("reads PowerPoint slides in order", async () => {
+    const out = await extractFile(fixture("review.pptx"));
+    expect(out.fileType).toBe("pptx");
+    expect(out.pageCount).toBe(3);
+    const text = out.text ?? "";
+    expect(text.indexOf("[Slide 1]")).toBeLessThan(text.indexOf("[Slide 2]"));
+    expect(text.indexOf("[Slide 2]")).toBeLessThan(text.indexOf("[Slide 10]"));
+    expect(text).toContain("Q4 maintenance review\nLine two");
+  });
+
+  it("reads CSV files as text", async () => {
+    const out = await extractFile(fixture("readings.csv"));
+    expect(out.fileType).toBe("csv");
+    expect(out.text).toContain("2026-12-01,Chiller 1,420");
+  });
+
+  it("keeps photos as images for the assistant to look at", async () => {
+    const out = await extractFile(fixture("photo.png", "IMG_1.png"));
+    expect(out.fileType).toBe("image");
+    expect(out.text).toBeNull();
+    expect(out.image?.mediaType).toBe("image/png");
+    expect(out.image?.base64.length).toBeGreaterThan(10);
+  });
+
+  it("asks for old .xls and .ppt files to be saved in the new format", async () => {
+    const ole = new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3, 4])], "budget.xls");
+    await expect(extractFile(ole)).rejects.toMatchObject({ code: "old_format" });
+  });
+
+  it("does not accept a binary file renamed to .txt", async () => {
+    await expect(extractFile(new File([new Uint8Array([1, 0, 2, 0])], "x.txt"))).rejects.toMatchObject({ code: "unsupported" });
   });
 });

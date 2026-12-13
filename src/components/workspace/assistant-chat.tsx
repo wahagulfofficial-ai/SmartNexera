@@ -6,9 +6,63 @@ import { Check, Copy, FileText, Loader2, Lock, Paperclip, Plus, Send, Sparkles, 
 
 type Msg = { role: "user" | "assistant"; content: string; files?: string[] };
 
-const MAX_FILES = 3;
+const MAX_FILES = 5;
 const MAX_BYTES = 4 * 1024 * 1024;
-const ACCEPT = ".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword";
+const DOC_EXTS = ["pdf", "doc", "docx", "xls", "xlsx", "csv", "txt", "ppt", "pptx"];
+const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif"];
+// Extensions and MIME types both, so phone file pickers (iOS in particular) do not grey files out.
+const ACCEPT = [
+  ...DOC_EXTS.map((e) => `.${e}`),
+  ...IMAGE_EXTS.map((e) => `.${e}`),
+  "image/*",
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/csv",
+  "text/plain",
+].join(",");
+
+const extOf = (name: string) => name.toLowerCase().split(".").pop() ?? "";
+const isImage = (f: File) => f.type.startsWith("image/") || IMAGE_EXTS.includes(extOf(f.name));
+
+/**
+ * Photos from phones are large (and HEIC on iPhone). Draw them onto a canvas
+ * at most 1600 px wide or tall and send a JPEG, which is plenty for the
+ * assistant to read and keeps uploads small. GIFs stay as they are.
+ */
+async function shrinkImage(file: File): Promise<File | null> {
+  if (file.type === "image/gif" && file.size <= MAX_BYTES) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = url;
+    });
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob) return null;
+    const base = file.name.replace(/\.[^.]+$/, "") || "photo";
+    return new File([blob], `${base}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export type ChatLabels = {
   assistantTitle: string;
@@ -27,7 +81,7 @@ export type ChatLabels = {
   copy: string;
   copied: string;
   /** Use {name} for the file name. */
-  fileErrors: { too_large: string; unsupported: string; empty: string; unreadable: string; too_many: string };
+  fileErrors: { too_large: string; unsupported: string; old_format: string; empty: string; unreadable: string; too_many: string };
 };
 
 /** Bold (**text**) and line breaks only; everything else is plain text. */
@@ -61,6 +115,7 @@ export function WorkspaceAssistantChat({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(disabled ? labels.chatExpired : null);
   const [files, setFiles] = useState<File[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -69,20 +124,32 @@ export function WorkspaceAssistantChat({
     return labels.fileErrors[code].replace("{name}", name);
   }
 
-  function onPickFiles(e: ChangeEvent<HTMLInputElement>) {
+  async function onPickFiles(e: ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(e.target.files ?? []);
     e.target.value = "";
     setError(null);
     const next = [...files];
-    for (const f of picked) {
-      const ext = f.name.toLowerCase().split(".").pop();
-      if (!["pdf", "docx", "doc"].includes(ext ?? "")) return setError(fileError("unsupported", f.name));
-      // Vercel accepts request bodies up to ~4.5 MB, so the limit is for all files together.
-      if (f.size + next.reduce((n, x) => n + x.size, 0) > MAX_BYTES) return setError(fileError("too_large", f.name));
-      if (next.length >= MAX_FILES) return setError(fileError("too_many"));
-      if (!next.some((x) => x.name === f.name && x.size === f.size)) next.push(f);
+    setPreparing(true);
+    try {
+      for (const original of picked) {
+        const ext = extOf(original.name);
+        if (ext === "xls" || ext === "ppt") return setError(fileError("old_format", original.name));
+        let f: File | null = original;
+        if (isImage(original)) {
+          f = await shrinkImage(original);
+          if (!f) return setError(fileError("unreadable", original.name));
+        } else if (!DOC_EXTS.includes(ext)) {
+          return setError(fileError("unsupported", original.name));
+        }
+        if (next.length >= MAX_FILES) return setError(fileError("too_many"));
+        // Vercel accepts request bodies up to ~4.5 MB, so the limit is for all files together.
+        if (f.size + next.reduce((n, x) => n + x.size, 0) > MAX_BYTES) return setError(fileError("too_large", original.name));
+        if (!next.some((x) => x.name === f.name && x.size === f.size)) next.push(f);
+      }
+    } finally {
+      setFiles(next);
+      setPreparing(false);
     }
-    setFiles(next);
   }
 
   async function copyMessage(i: number, text: string) {
@@ -267,12 +334,12 @@ export function WorkspaceAssistantChat({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            disabled={loading || disabled || files.length >= MAX_FILES}
+            disabled={loading || preparing || disabled || files.length >= MAX_FILES}
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:border-cyan/40 hover:text-white disabled:opacity-50"
             aria-label={labels.attach}
             title={labels.attachHint}
           >
-            <Paperclip className="h-4 w-4" />
+            {preparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
           </button>
           <textarea
             value={input}
@@ -287,7 +354,7 @@ export function WorkspaceAssistantChat({
           />
           <button
             type="submit"
-            disabled={loading || disabled || (!input.trim() && files.length === 0)}
+            disabled={loading || preparing || disabled || (!input.trim() && files.length === 0)}
             className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold hover:bg-brand-600 disabled:opacity-50"
             aria-label={labels.send}
           >

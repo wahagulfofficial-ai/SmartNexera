@@ -160,8 +160,17 @@ end $$;
 insert into public.assistant_attachments (message_id, conversation_id, workspace_id, user_id, file_name, file_type, size_bytes, text_content)
 values ((select id from public.assistant_messages limit 1), '50000000-0000-0000-0000-000000000001',
         (select v::uuid from ids where k = 'a'), '10000000-0000-0000-0000-00000000000b', 'site-report.docx', 'docx', 1200, 'Pump P-101 vibration high');
+insert into public.assistant_attachments (message_id, conversation_id, workspace_id, user_id, file_name, file_type, size_bytes, media_type, image_base64)
+values ((select id from public.assistant_messages limit 1), '50000000-0000-0000-0000-000000000001',
+        (select v::uuid from ids where k = 'a'), '10000000-0000-0000-0000-00000000000b', 'site-photo.jpg', 'image', 3, 'image/jpeg', '/9j/');
 do $$ begin
-  assert (select count(*) from public.assistant_attachments) = 1, 'author reads own attachments';
+  assert (select count(*) from public.assistant_attachments) = 2, 'author reads own attachments';
+  begin
+    insert into public.assistant_attachments (message_id, conversation_id, workspace_id, user_id, file_name, file_type, size_bytes)
+    values ((select id from public.assistant_messages limit 1), '50000000-0000-0000-0000-000000000001',
+            (select v::uuid from ids where k = 'a'), '10000000-0000-0000-0000-00000000000b', 'empty.xlsx', 'xlsx', 3);
+    assert false, 'a document needs text';
+  exception when check_violation then null; end;
 end $$;
 
 select pg_temp.as_user('10000000-0000-0000-0000-00000000000a') \gset
