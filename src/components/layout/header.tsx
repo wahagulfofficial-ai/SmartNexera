@@ -38,6 +38,7 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
   const base = `/${locale}`;
   const links = [
     { href: base, label: nav.home },
+    { href: `${base}/ai-assistant`, label: nav.assistant },
     { href: `${base}/about`, label: nav.about },
     { href: `${base}/ai-agents`, label: nav.aiAgents },
     { href: `${base}/industries`, label: nav.industries },
@@ -107,6 +108,9 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
               <span>{allLocales[l].nativeLabel}</span>
             </Link>
           ))}
+          <Link href={`${base}/sign-in`} className="hidden rounded-lg px-2.5 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-white md:inline-flex">
+            {nav.signIn}
+          </Link>
           <span className="hidden sm:block">
             <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={buttonClass("primary")}>
               <WhatsAppIcon className="h-4 w-4" />
@@ -140,6 +144,9 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
                 {s.title}
               </Link>
             ))}
+            <Link href={`${base}/sign-in`} onClick={() => setOpen(false)} className="mt-4 rounded-xl px-4 py-3 text-base text-slate-300">
+              {nav.signIn}
+            </Link>
             <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={`${buttonClass("whatsapp", "lg")} mt-6`}>
               <WhatsAppIcon />
               {nav.getStarted}

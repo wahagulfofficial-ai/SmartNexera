@@ -11,6 +11,8 @@ export const ar: Dictionary = {
     about: "من نحن",
     services: "الخدمات",
     aiAgents: "وكلاء الذكاء الاصطناعي",
+    assistant: "المساعد الذكي",
+    signIn: "تسجيل الدخول",
     industries: "القطاعات",
     gcc: "دول الخليج",
     pricing: "الأسعار",
