@@ -157,11 +157,18 @@ values ('50000000-0000-0000-0000-000000000001', (select v::uuid from ids where k
 do $$ begin
   assert (select count(*) from public.assistant_messages) = 1, 'author reads own messages';
 end $$;
+insert into public.assistant_attachments (message_id, conversation_id, workspace_id, user_id, file_name, file_type, size_bytes, text_content)
+values ((select id from public.assistant_messages limit 1), '50000000-0000-0000-0000-000000000001',
+        (select v::uuid from ids where k = 'a'), '10000000-0000-0000-0000-00000000000b', 'site-report.docx', 'docx', 1200, 'Pump P-101 vibration high');
+do $$ begin
+  assert (select count(*) from public.assistant_attachments) = 1, 'author reads own attachments';
+end $$;
 
 select pg_temp.as_user('10000000-0000-0000-0000-00000000000a') \gset
 do $$ begin
   assert (select count(*) from public.assistant_conversations) = 0, 'workspace owner cannot read employee conversations';
   assert (select count(*) from public.assistant_messages) = 0, 'workspace owner cannot read employee messages';
+  assert (select count(*) from public.assistant_attachments) = 0, 'workspace owner cannot read employee attachments';
   begin
     insert into public.assistant_messages (conversation_id, workspace_id, user_id, role, content)
     values ('50000000-0000-0000-0000-000000000001', (select v::uuid from ids where k = 'a'), '10000000-0000-0000-0000-00000000000a', 'user', 'inject');
@@ -175,6 +182,7 @@ do $$ begin
   assert (select count(*) from public.workspaces) = 2, 'platform admin sees workspace metadata';
   assert (select count(*) from public.assistant_conversations) = 0, 'platform admin cannot read conversations';
   assert (select count(*) from public.assistant_messages) = 0, 'platform admin cannot read messages';
+  assert (select count(*) from public.assistant_attachments) = 0, 'platform admin cannot read attachments';
   assert (select count(*) from public.workspace_tasks) = 0, 'platform admin cannot read tasks';
 end $$;
 

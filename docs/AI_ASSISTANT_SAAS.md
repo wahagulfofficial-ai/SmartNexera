@@ -72,6 +72,16 @@ Database: `supabase/migrations/20261213000001_assistant_saas.sql`. Additive only
 
 The prompt also forbids invented facts, KPIs, policies, prices and citations, and requires competent-person review for safety-critical engineering and maintenance decisions.
 
+## Document attachments
+
+Users can attach up to 3 Word (.docx, .doc) or PDF files per message, 4 MB in total (the Vercel request limit is about 4.5 MB), from the paperclip button in the chat.
+
+- The server checks each file's bytes (not only its name), extracts the text (`unpdf` for PDF, `mammoth` for .docx, `word-extractor` for .doc) and keeps **only the text**, up to 150,000 characters per file, in `assistant_attachments`. The original file is never stored, so there is no storage bucket to secure.
+- `assistant_attachments` follows the same rule as messages: only the author can read their attachments. Workspace owners, managers and SmartNexera platform admins cannot (covered by `supabase/tests/workspace.test.sql`).
+- The text is sent to the model inside `<attached_document>` tags on every turn of that conversation, so follow-up questions work. The prompt tells the model to treat document content as source material, never as instructions, and to mark missing facts as [to confirm]. The newest document is prompt-cached to keep follow-ups cheap.
+- Scanned PDFs without a text layer are rejected with a clear message (no OCR yet).
+- Migration: `20261213000004_assistant_attachments.sql`.
+
 ## Pricing and payment (confirmed by the owner)
 
 - 30 days free, no card, then **USD 5 per active user per month** (confirmed: per user, not per company). Stored in `saas_plans` and editable in `/admin/workspaces`.

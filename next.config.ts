@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Document parsers for chat attachments load from node_modules at runtime.
+  serverExternalPackages: ["unpdf", "mammoth", "word-extractor"],
   experimental: {
     globalNotFound: true,
     // allow 2 MB image uploads from the admin dashboard
