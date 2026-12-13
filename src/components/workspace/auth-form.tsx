@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { MIN_PASSWORD, signUpErrorReason } from "@/lib/workspace/password";
 import { inputClass } from "@/components/admin/ui";
 import type { WorkspaceDictionary } from "@/lib/workspace/i18n";
 import { safeNext } from "@/lib/workspace/safe-next";
@@ -52,8 +53,8 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
         router.replace(next);
         router.refresh();
       } else if (mode === "sign-up") {
-        if (password.length < 8) {
-          setError(t.passwordHint);
+        if (password.length < MIN_PASSWORD) {
+          setError(t.weakPassword);
           return;
         }
         const { data, error } = await supabase.auth.signUp({
@@ -62,7 +63,9 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
           options: { emailRedirectTo: callback(next), data: { full_name: String(fd.get("fullName") ?? "").trim().slice(0, 120) } },
         });
         if (error) {
-          setError(t.genericError);
+          const reason = signUpErrorReason(error);
+          setError(t[reason]);
+          setOfferReset(reason === "alreadyRegistered");
           return;
         }
         // Supabase answers a sign-up for an existing email with a user that has no identities, and sends no email.
@@ -118,7 +121,7 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
             name="password"
             type="password"
             required
-            minLength={mode === "sign-up" ? 8 : undefined}
+            minLength={mode === "sign-up" ? MIN_PASSWORD : undefined}
             autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
             className={inputClass}
           />
