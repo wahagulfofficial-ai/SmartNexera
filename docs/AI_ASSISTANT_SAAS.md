@@ -18,6 +18,8 @@ Companies register on the SmartNexera website, create a workspace, invite employ
 | Expired trial: read-only, assistant paused, data kept. Suspended workspace: read-only | Done (enforced in the database) |
 | Platform owner area `/admin/workspaces`: companies, users, trials, expiring trials, paid/past-due/suspended counts, AI tokens per tenant, trial extension and suspend/reactivate (reason required, audited), plan and price settings | Done |
 | AI usage records (token counts only, never content) | Done |
+| **Fawran payments**: billing page shows the Fawran account and exact amount (seats × USD 5 × 1/3/6/12 months, with QAR at 3.64), customer submits the transfer reference; platform admin confirms (activates paid period) or rejects with a reason; owner emailed on each submission; payment history; MRR/ARR from confirmed payments | Done |
+| Paid period ends → 7-day grace (past due, still usable) → read-only, data kept | Done (enforced in the database) |
 
 ## Architecture
 
@@ -70,14 +72,15 @@ Database: `supabase/migrations/20261213000001_assistant_saas.sql`. Additive only
 
 The prompt also forbids invented facts, KPIs, policies, prices and citations, and requires competent-person review for safety-critical engineering and maintenance decisions.
 
-## Pricing assumptions (owner must confirm before checkout)
+## Pricing and payment (confirmed by the owner)
 
-- Launch offer from the brief: 30 days free, no card, then **USD 5 per active user per month**. Stored in `saas_plans` and editable in `/admin/workspaces`.
-- Billing unit is configurable (`per_active_user` or `per_workspace`). Confirm which one you mean before launch; the UI, estimate and future checkout all follow that one setting.
+- 30 days free, no card, then **USD 5 per active user per month** (confirmed: per user, not per company). Stored in `saas_plans` and editable in `/admin/workspaces`.
+- Grace period: **7 days** (confirmed). Read-only retention after that: 60 days placeholder, still to be approved.
+- Payment: **Fawran** (Qatar instant bank transfer) to the owner's account, set in `/admin/workspaces`. Fawran has no card checkout or webhooks, so each transfer is confirmed by a SmartNexera admin after checking the bank. The customer's report alone never activates anything, the amount is computed in the database, and a transfer reference can only be used once.
 - Invited users are not billed until they join. Deactivated users stop counting from the next period.
-- `checkout_enabled` is false and cannot be switched on from the UI. Nobody can be charged until Phase 3 is built and tested.
-- Grace period (default 7 days) and read-only retention period (default 60 days) are placeholders. Approve the exact numbers and publish them in the terms before launch.
-- MRR/ARR are not shown until verified billing records exist.
+- Nobody is charged automatically; customers choose when to pay and for how many months (1, 3, 6 or 12).
+- MRR/ARR are computed only from admin-confirmed payments whose paid period covers today.
+- The QAR amount uses the rate in plan settings (default 3.64, the USD peg).
 
 ## Setup (staging first)
 
@@ -92,11 +95,11 @@ The prompt also forbids invented facts, KPIs, policies, prices and citations, an
 ## Tests
 
 - `npm test`: trial and seat calculations, per-company vs per-user billing, role packs, prompt rules, time zones, redirect safety.
-- `npm run test:db` (local Postgres): workspace creation and 30-day trial, unverified users blocked, invitations (hash only, email match, no replay, other tenants blocked), no self-elevation, owner protection, admin limits, private conversations hidden from owners and platform admins, cross-tenant reads and writes blocked, expired trial read-only with data kept, platform trial extension with reason and audit, suspension.
+- `npm run test:db` (local Postgres): Fawran payments (only workspace admins submit, amount computed server-side, duplicate references refused, reporting does not activate, only platform admins confirm, no double confirmation, grace then read-only), workspace creation and 30-day trial, unverified users blocked, invitations (hash only, email match, no replay, other tenants blocked), no self-elevation, owner protection, admin limits, private conversations hidden from owners and platform admins, cross-tenant reads and writes blocked, expired trial read-only with data kept, platform trial extension with reason and audit, suspension.
 
 ## Limitations and next phases
 
-- **Phase 3, billing**: choose a payment provider available for the merchant's country and entity (evaluate Stripe and alternatives; do not assume Stripe is available), hosted checkout, signed and idempotent webhooks, billing portal, invoices, trial reminder emails (7/3/1 days), grace period handling. Needs owner decisions on provider, tax and legal terms.
+- **Billing, still to do**: trial and renewal reminder emails (7/3/1 days, needs a scheduled job), PDF receipts, and an optional card gateway later (e.g. a Qatar-supported provider) behind the same subscription table.
 - **Phase 4, assistant**: document upload and permission-aware knowledge search with citations, report templates, scheduled daily briefing, reminders by email.
 - **Phase 5**: manager and CEO dashboards, approvals workflow, Google/Microsoft calendar and email integrations, voice, Urdu/Hindi UI.
 - **Phase 6**: data export and deletion workflows, ownership transfer, MFA, monitoring, backups, launch checklist.

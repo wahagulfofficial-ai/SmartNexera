@@ -7,6 +7,7 @@ import { qatarDate } from "@/components/admin/crm";
 import { effectiveStatus, planFromRow, priceLabel, trialDaysLeft, type Subscription } from "@/lib/workspace/billing";
 import { INDUSTRY_LABELS, type Industry } from "@/lib/workspace/role-packs";
 import { savePlan } from "../../workspace-actions";
+import { PaymentReview, type PaymentRow } from "@/components/admin/payment-review";
 
 export const metadata: Metadata = { title: "Assistant customers" };
 
@@ -25,7 +26,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
   const sp = await searchParams;
   const { supabase } = await requireAdmin();
   const since = isoFromNow(-30 * 24 * 60 * 60 * 1000);
-  const [{ data, error }, { data: planRow }, { data: usage }] = await Promise.all([
+  const [{ data, error }, { data: planRow }, { data: usage }, { data: pending }, { data: confirmed }] = await Promise.all([
     supabase
       .from("workspaces")
       .select("id, name, industry, country, status, created_at, workspace_subscriptions(status, trial_started_at, trial_ends_at, current_period_end, grace_until), workspace_members(status)")
@@ -33,6 +34,8 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
       .limit(500),
     supabase.from("saas_plans").select("*").eq("key", "assistant_standard").maybeSingle(),
     supabase.from("workspace_usage_records").select("workspace_id, input_tokens, output_tokens").gte("created_at", since).limit(10000),
+    supabase.from("workspace_payments").select("*, workspaces(name)").eq("status", "pending").order("created_at").limit(100),
+    supabase.from("workspace_payments").select("amount_cents, months, currency, period_end").eq("status", "confirmed").gt("period_end", new Date().toISOString()).limit(10000),
   ]);
   const rows = (data ?? []) as unknown as Row[];
   const plan = planRow ? planFromRow(planRow) : null;
@@ -41,7 +44,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
   const withStatus = rows.map((w) => {
     const s = w.workspace_subscriptions;
     const status = s
-      ? effectiveStatus({ status: s.status, trialStartedAt: s.trial_started_at, trialEndsAt: s.trial_ends_at, currentPeriodEnd: s.current_period_end, graceUntil: s.grace_until }, w.status, now)
+      ? effectiveStatus({ status: s.status, trialStartedAt: s.trial_started_at, trialEndsAt: s.trial_ends_at, currentPeriodEnd: s.current_period_end, graceUntil: s.grace_until }, w.status, now, plan?.graceDays ?? 7)
       : "expired";
     const seats = w.workspace_members.filter((m) => m.status === "active").length;
     return { ...w, effective: status, seats };
@@ -52,6 +55,12 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
   for (const u of usage ?? []) tokens.set(u.workspace_id, (tokens.get(u.workspace_id) ?? 0) + u.input_tokens + u.output_tokens);
   const totalTokens = [...tokens.values()].reduce((a, b) => a + b, 0);
 
+  // MRR from verified (admin-confirmed) payments whose paid period covers today.
+  const mrrCents = (confirmed ?? []).reduce((a, p) => a + Math.round(p.amount_cents / p.months), 0);
+  const currency = plan?.currency ?? "USD";
+  const fmtMoney = (c: number) => new Intl.NumberFormat("en-US", { style: "currency", currency }).format(c / 100);
+  const mrrLabel = (confirmed ?? []).length ? `${fmtMoney(mrrCents)} / ${fmtMoney(mrrCents * 12)}` : "—";
+
   const metrics: [string, string | number, string?][] = [
     ["Registered companies", rows.length],
     ["Active users", withStatus.reduce((a, w) => a + w.seats, 0)],
@@ -61,7 +70,8 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
     ["Paid subscriptions", count("active")],
     ["Payment due", count("past_due")],
     ["Suspended", count("suspended")],
-    ["MRR / ARR", "—", "Computed only from verified billing records. Checkout is not enabled yet, so there are none."],
+    ["MRR / ARR", mrrLabel, "From confirmed Fawran payments covering today (amount ÷ months paid)."],
+    ["Payments to confirm", (pending ?? []).length],
     ["AI tokens (30 days)", totalTokens.toLocaleString("en-US")],
   ];
 
@@ -79,6 +89,18 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
           </Card>
         ))}
       </div>
+
+      {(pending ?? []).length > 0 && (
+        <Card className="mb-6 border-amber-500/30">
+          <h2 className="mb-1 font-semibold">Fawran payments to confirm ({pending!.length})</h2>
+          <p className="mb-3 text-xs text-slate-400">Check that each amount arrived in the Fawran account before confirming. Confirming activates paid access immediately.</p>
+          <div className="space-y-2">
+            {(pending as unknown as (PaymentRow & { workspace_id: string; workspaces: { name: string } | null })[]).map((p) => (
+              <PaymentReview key={p.id} p={p} back="/admin/workspaces" company={p.workspaces?.name} date={qatarDate} />
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="mb-8 overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full min-w-[820px] text-left text-sm">
@@ -115,7 +137,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
           <h2 className="mb-1 font-semibold">Plan and pricing</h2>
           <p className="mb-4 text-sm text-slate-400">
             Shown on the public AI Assistant page and in each customer&apos;s billing page. Current: {priceLabel(plan) ?? "Contact for Pricing"}, {plan.trialDays}-day trial.
-            Online checkout stays off until a payment provider is set up and tested.
+            Customers pay by Fawran and you confirm each transfer here. Nobody is charged automatically.
           </p>
           <form action={savePlan} className="grid gap-3 sm:grid-cols-2">
             <Field label="Plan name"><input name="name" defaultValue={plan.name} required className={inputClass} /></Field>
@@ -131,6 +153,11 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
             <Field label="Payment grace days"><input name="graceDays" type="number" min={0} max={60} defaultValue={plan.graceDays} className={inputClass} /></Field>
             <Field label="Read-only days after expiry" hint="Retention period to publish before launch"><input name="readOnlyDays" type="number" min={0} max={365} defaultValue={plan.readOnlyDays} className={inputClass} /></Field>
             <Field label="Tax note"><input name="taxNote" defaultValue={plan.taxNote ?? ""} maxLength={300} className={inputClass} /></Field>
+            <Field label="Fawran account (mobile number)" hint="Shown to customers on their billing page"><input name="paymentAccount" defaultValue={plan.paymentAccount ?? ""} maxLength={60} className={inputClass} /></Field>
+            <Field label="Fawran account name"><input name="paymentAccountName" defaultValue={plan.paymentAccountName ?? ""} maxLength={120} className={inputClass} /></Field>
+            <Field label="Transfer currency"><input name="localCurrency" defaultValue={plan.localCurrency} maxLength={3} className={inputClass} /></Field>
+            <Field label="Exchange rate (1 plan currency =)" hint="QAR is pegged at 3.64 per USD"><input name="localRate" defaultValue={String(plan.localRate)} inputMode="decimal" className={inputClass} /></Field>
+            <div className="sm:col-span-2"><Field label="Extra payment instructions (optional)"><textarea name="paymentInstructions" defaultValue={plan.paymentInstructions ?? ""} maxLength={1000} rows={2} className={inputClass} /></Field></div>
             <div className="sm:col-span-2"><SubmitButton>Save plan</SubmitButton></div>
           </form>
         </Card>

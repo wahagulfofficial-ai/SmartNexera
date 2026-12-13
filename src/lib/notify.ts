@@ -24,7 +24,7 @@ export type LeadEmail = {
  * otherwise the LEAD_NOTIFICATION_EMAIL environment variable. The address is
  * never hardcoded because the repository is public.
  */
-async function getRecipient(): Promise<string | null> {
+export async function getRecipient(): Promise<string | null> {
   try {
     const db = getServiceClient();
     if (db) {

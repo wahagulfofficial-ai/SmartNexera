@@ -8,6 +8,7 @@ import { qatarDate } from "@/components/admin/crm";
 import { effectiveStatus, trialDaysLeft } from "@/lib/workspace/billing";
 import { ACCESS_ROLE_LABELS, INDUSTRY_LABELS, jobRoleLabel, type AccessRole, type Industry } from "@/lib/workspace/role-packs";
 import { extendTrial, setWorkspaceStatus } from "../../../workspace-actions";
+import { PaymentReview, type PaymentRow } from "@/components/admin/payment-review";
 
 export const metadata: Metadata = { title: "Assistant customer" };
 
@@ -17,17 +18,18 @@ export default async function WorkspaceDetailPage({ params, searchParams }: Page
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { supabase } = await requireAdmin();
   const since = isoFromNow(-30 * 24 * 60 * 60 * 1000);
-  const [{ data: w }, { data: s }, { data: members }, { data: usage }, { data: audit }] = await Promise.all([
+  const [{ data: w }, { data: s }, { data: members }, { data: usage }, { data: audit }, { data: payments }] = await Promise.all([
     supabase.from("workspaces").select("*").eq("id", id).maybeSingle(),
-    supabase.from("workspace_subscriptions").select("*").eq("workspace_id", id).maybeSingle(),
+    supabase.from("workspace_subscriptions").select("*, saas_plans(grace_days)").eq("workspace_id", id).maybeSingle(),
     // Metadata only. Conversations, messages and tasks are not readable by platform admins (RLS).
     supabase.from("workspace_members").select("id, access_role, job_role, full_name, status, joined_at").eq("workspace_id", id).order("joined_at"),
     supabase.from("workspace_usage_records").select("input_tokens, output_tokens").eq("workspace_id", id).gte("created_at", since).limit(10000),
     supabase.from("workspace_audit_logs").select("id, action, target, actor_kind, details, created_at").eq("workspace_id", id).order("created_at", { ascending: false }).limit(50),
+    supabase.from("workspace_payments").select("*").eq("workspace_id", id).order("created_at", { ascending: false }).limit(50),
   ]);
   if (!w) notFound();
   const status = s
-    ? effectiveStatus({ status: s.status, trialStartedAt: s.trial_started_at, trialEndsAt: s.trial_ends_at, currentPeriodEnd: s.current_period_end, graceUntil: s.grace_until }, w.status)
+    ? effectiveStatus({ status: s.status, trialStartedAt: s.trial_started_at, trialEndsAt: s.trial_ends_at, currentPeriodEnd: s.current_period_end, graceUntil: s.grace_until }, w.status, new Date(), Number((s.saas_plans as { grace_days?: number } | null)?.grace_days ?? 7))
     : "expired";
   const tokens = (usage ?? []).reduce((a, u) => a + u.input_tokens + u.output_tokens, 0);
   const messages = (usage ?? []).length;
@@ -48,7 +50,7 @@ export default async function WorkspaceDetailPage({ params, searchParams }: Page
                 ["Language", w.preferred_language],
                 ["Status", status.replace("_", " ")],
                 ["Trial", s ? `${qatarDate(s.trial_started_at)} → ${qatarDate(s.trial_ends_at)} (${trialDaysLeft(s.trial_ends_at)} days left)` : "—"],
-                ["Payment provider", s?.provider ?? "Not connected"],
+                ["Payment", s?.provider === "fawran" && s.current_period_end ? `Fawran · paid until ${qatarDate(s.current_period_end)}` : "No confirmed payment yet"],
                 ["AI usage (30 days)", `${messages} replies · ${tokens.toLocaleString("en-US")} tokens`],
               ] as [string, string][]).map(([k, v]) => (
                 <div key={k}><dt className="text-xs uppercase tracking-wider text-slate-500">{k}</dt><dd className="mt-0.5 capitalize">{v}</dd></div>
@@ -66,6 +68,16 @@ export default async function WorkspaceDetailPage({ params, searchParams }: Page
                 </li>
               ))}
             </ul>
+          </Card>
+          <Card>
+            <h2 className="mb-3 font-semibold">Fawran payments</h2>
+            {(payments ?? []).length === 0 ? (
+              <p className="text-sm text-slate-400">No payments reported yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {(payments as unknown as PaymentRow[]).map((p) => <PaymentReview key={p.id} p={p} back={`/admin/workspaces/${w.id}`} date={qatarDate} />)}
+              </div>
+            )}
           </Card>
           <Card>
             <h2 className="mb-3 font-semibold">Audit log</h2>

@@ -35,3 +35,47 @@ export async function sendInvitationEmail(opts: { to: string; companyName: strin
     return { sent: false as const };
   }
 }
+
+/** Tells the SmartNexera owner that a customer reported a Fawran transfer to check. Never throws. */
+export async function sendPaymentSubmittedEmail(opts: {
+  companyName: string;
+  reference: string;
+  amount: string;
+  localAmount: string;
+  months: number;
+  seats: number;
+  adminUrl: string;
+}) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return { sent: false as const };
+  try {
+    const { getRecipient } = await import("@/lib/notify");
+    const to = await getRecipient();
+    if (!to) return { sent: false as const };
+    const from = process.env.EMAIL_FROM || "SmartNexera <onboarding@resend.dev>";
+    const rows: [string, string][] = [
+      ["Company", opts.companyName],
+      ["Fawran reference", opts.reference],
+      ["Amount", `${opts.localAmount} (${opts.amount})`],
+      ["Period", `${opts.months} month(s), ${opts.seats} seat(s)`],
+    ];
+    const html = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;color:#0B1020">
+<p>A customer reported a Fawran payment. Check your bank account, then confirm or reject it in the dashboard. Paid access starts only after you confirm.</p>
+<table style="border-collapse:collapse;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:6px 12px;color:#64748b">${esc(k)}</td><td style="padding:6px 12px">${esc(v)}</td></tr>`).join("")}</table>
+<p><a href="${esc(opts.adminUrl)}" style="display:inline-block;background:#2563EB;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold">Review payment</a></p>
+</body></html>`;
+    const text = `A customer reported a Fawran payment. Paid access starts only after you confirm.\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nReview: ${opts.adminUrl}`;
+    const { error } = await new Resend(apiKey).emails.send({
+      from,
+      to,
+      subject: `Fawran payment to confirm: ${opts.companyName}`.slice(0, 150),
+      html,
+      text,
+    });
+    if (error) console.error("[workspace] payment email failed:", error.message);
+    return { sent: !error };
+  } catch (err) {
+    console.error("[workspace] payment email error", err);
+    return { sent: false as const };
+  }
+}

@@ -5,6 +5,8 @@ import {
   canUseAssistant,
   effectiveStatus,
   estimateCents,
+  periodCents,
+  toLocal,
   priceLabel,
   trialDaysLeft,
   type Subscription,
@@ -41,6 +43,17 @@ describe("trial status", () => {
     expect(effectiveStatus({ ...pastDue, graceUntil: new Date(now.getTime() - 1).toISOString() }, "active", now)).toBe("expired");
   });
 
+  it("a paid period that ended gets the grace days, then expires", () => {
+    const paid = (endedDaysAgo: number): Subscription => ({
+      ...trial(-40),
+      status: "active",
+      currentPeriodEnd: new Date(now.getTime() - endedDaysAgo * 86400000).toISOString(),
+    });
+    expect(effectiveStatus(paid(-10), "active", now, 7)).toBe("active");
+    expect(effectiveStatus(paid(1), "active", now, 7)).toBe("past_due");
+    expect(effectiveStatus(paid(8), "active", now, 7)).toBe("expired");
+  });
+
   it("suspension wins over any subscription status", () => {
     expect(effectiveStatus({ ...trial(5), status: "active" }, "suspended", now)).toBe("suspended");
   });
@@ -58,6 +71,13 @@ describe("seat billing", () => {
     expect(billableSeats(perCompany, 25)).toBe(1);
     expect(estimateCents(perCompany, 25)).toBe(500);
     expect(priceLabel(perCompany)).toContain("per company");
+  });
+
+  it("computes multi-month Fawran amounts and the QAR equivalent", () => {
+    expect(periodCents(DEFAULT_PLAN, 3, 3)).toBe(4500);
+    expect(periodCents(DEFAULT_PLAN, 0, 1)).toBe(500);
+    expect(toLocal(4500, 3.64)).toBe(163.8);
+    expect(toLocal(500, 3.64)).toBe(18.2);
   });
 
   it("returns no estimate when no price is configured", () => {

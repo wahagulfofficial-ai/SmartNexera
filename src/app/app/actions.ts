@@ -5,7 +5,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getAppLocale, requireMember, requireUser, requireWorkspaceAdmin } from "@/lib/workspace/context";
-import { sendInvitationEmail } from "@/lib/workspace/email";
+import { sendInvitationEmail, sendPaymentSubmittedEmail } from "@/lib/workspace/email";
+import { formatMoney } from "@/lib/workspace/billing";
 import { COMPANY_SIZES, INDUSTRIES, WORKSPACE_LANGUAGES } from "@/lib/workspace/role-packs";
 import { getServerClient } from "@/lib/supabase/server";
 import { zonedLocalToUtc } from "@/lib/workspace/time";
@@ -19,7 +20,8 @@ function code(err: { message?: string } | null) {
   const known = [
     "forbidden", "already_in_workspace", "email_not_verified", "invalid_invitation", "email_mismatch",
     "already_member", "only_owner_can_invite_admin", "cannot_change_own_role", "owner_is_protected",
-    "only_owner_manages_admins", "invalid_job_role", "invalid_department", "row-level security",
+    "only_owner_manages_admins", "invalid_job_role", "invalid_department", "duplicate_reference",
+    "too_many_pending", "payments_not_configured", "reference_required", "suspended", "row-level security",
   ];
   const hit = known.find((k) => m.includes(k));
   return hit === "row-level security" ? "forbidden" : hit ?? "error";
@@ -229,6 +231,41 @@ export async function addCustomRole(formData: FormData) {
   if (error) back("/app/team", { error: code(error) });
   revalidatePath("/app/team");
   back("/app/team", { saved: "1" });
+}
+
+/* ------------------------------ Payments ------------------------------- */
+
+export async function submitPayment(formData: FormData) {
+  const { supabase, workspace } = await requireWorkspaceAdmin();
+  const months = Number(str(formData, "months"));
+  const reference = str(formData, "reference").slice(0, 120);
+  if (![1, 3, 6, 12].includes(months) || reference.length < 3) back("/app/billing", { error: "validation" });
+  const { data: id, error } = await supabase.rpc("submit_payment", {
+    ws: workspace.id,
+    p_months: months,
+    p_reference: reference,
+    p_payer_name: str(formData, "payerName").slice(0, 120),
+    p_note: str(formData, "note").slice(0, 500),
+  });
+  if (error || !id) back("/app/billing", { error: code(error) });
+  const { data: pay } = await supabase
+    .from("workspace_payments")
+    .select("amount_cents, currency, local_amount, local_currency, months, seats")
+    .eq("id", id)
+    .maybeSingle();
+  if (pay) {
+    await sendPaymentSubmittedEmail({
+      companyName: workspace.name,
+      reference,
+      amount: formatMoney(pay.amount_cents, pay.currency),
+      localAmount: `${Number(pay.local_amount).toFixed(2)} ${pay.local_currency}`,
+      months: pay.months,
+      seats: pay.seats,
+      adminUrl: `${await origin()}/admin/workspaces/${workspace.id}`,
+    });
+  }
+  revalidatePath("/app/billing");
+  back("/app/billing", { submitted: "1" });
 }
 
 /* ------------------------------ Settings ------------------------------- */

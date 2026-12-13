@@ -92,7 +92,7 @@ export const requireMember = cache(async () => {
     fullName: m.full_name,
     title: m.title,
   };
-  const status: SubscriptionStatus = effectiveStatus(subscription, workspace.status);
+  const status: SubscriptionStatus = effectiveStatus(subscription, workspace.status, new Date(), plan.graceDays);
   const isAdmin = member.accessRole === "owner" || member.accessRole === "admin";
   return {
     supabase,

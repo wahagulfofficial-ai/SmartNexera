@@ -9,6 +9,10 @@ const AR: Record<string, string> = {
   only_owner_manages_admins: "المالك فقط يدير المسؤولين.",
   email_not_verified: "يرجى تأكيد بريدك الإلكتروني أولاً.",
   already_in_workspace: "أنت عضو في مساحة عمل بالفعل.",
+  duplicate_reference: "تم إرسال مرجع التحويل هذا من قبل.",
+  too_many_pending: "لديك عدة دفعات قيد المراجعة. يرجى انتظار التأكيد.",
+  payments_not_configured: "الدفع غير مُعد بعد. يرجى التواصل معنا.",
+  suspended: "مساحة العمل موقوفة.",
 };
 const EN: Record<string, string> = {
   validation: "Please check the fields and try again.",
@@ -19,6 +23,10 @@ const EN: Record<string, string> = {
   only_owner_manages_admins: "Only the owner can manage admins.",
   email_not_verified: "Please verify your email first.",
   already_in_workspace: "You already belong to a workspace.",
+  duplicate_reference: "That transfer reference was already submitted.",
+  too_many_pending: "You have several payments waiting for review. Please wait for confirmation.",
+  payments_not_configured: "Payments are not set up yet. Please contact us.",
+  suspended: "This workspace is suspended.",
 };
 
 export function AppFlash({
@@ -36,6 +44,7 @@ export function AppFlash({
     const msg = error === "forbidden" ? t.errors.forbidden : map[error] ?? t.errors.generic;
     return <p className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300" role="alert">{msg}</p>;
   }
+  if (searchParams.submitted) return <p className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">{t.billing.submitted}</p>;
   if (searchParams.saved) return <p className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">{t.saved}</p>;
   return null;
 }

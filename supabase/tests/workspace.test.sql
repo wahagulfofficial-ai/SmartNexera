@@ -264,5 +264,79 @@ do $$ begin
   assert not public.ws_can_write((select v::uuid from ids where k = 'b')), 'suspended workspace cannot write';
 end $$;
 
+-- 9. Manual Fawran payments ----------------------------------------------------
+select pg_temp.as_user('10000000-0000-0000-0000-00000000000b') \gset
+do $$ begin
+  begin
+    perform public.submit_payment((select v::uuid from ids where k = 'a'), 1, 'FAW-EMP-1', null, null);
+    assert false, 'manager cannot submit payments';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+select pg_temp.as_user('10000000-0000-0000-0000-00000000000a') \gset
+insert into ids values ('pay', public.submit_payment((select v::uuid from ids where k = 'a'), 3, 'FAW-123456', 'Acme', null)::text);
+do $$
+declare p public.workspace_payments;
+begin
+  select * into p from public.workspace_payments where id = (select v::uuid from ids where k = 'pay');
+  assert p.status = 'pending', 'payment starts pending';
+  assert p.seats = 3, 'seats = active members';
+  assert p.amount_cents = 500 * 3 * 3, 'amount computed server-side';
+  assert p.local_amount = 163.80, 'QAR amount at 3.64';
+  assert public.ws_effective_status((select v::uuid from ids where k = 'a')) = 'trialing', 'reporting a payment does not activate';
+  begin
+    perform public.submit_payment((select v::uuid from ids where k = 'a'), 1, 'faw-123456', null, null);
+    assert false, 'duplicate reference rejected';
+  exception when unique_violation then null; end;
+  begin
+    perform public.platform_confirm_payment((select v::uuid from ids where k = 'pay'), null);
+    assert false, 'customer cannot confirm own payment';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+select pg_temp.as_user('20000000-0000-0000-0000-00000000000a') \gset
+do $$ begin
+  assert (select count(*) from public.workspace_payments) = 0, 'other tenant sees no payments';
+  begin
+    perform public.submit_payment((select v::uuid from ids where k = 'b'), 1, 'FAW-SUSP-1', null, null);
+    assert false, 'suspended workspace cannot submit';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+select pg_temp.as_user('40000000-0000-0000-0000-00000000000a') \gset
+do $$
+declare s public.workspace_subscriptions;
+begin
+  perform public.platform_confirm_payment((select v::uuid from ids where k = 'pay'), 'Seen in bank');
+  select * into s from public.workspace_subscriptions where workspace_id = (select v::uuid from ids where k = 'a');
+  assert s.status = 'active' and s.provider = 'fawran', 'confirmed payment activates';
+  assert s.current_period_end > now() + interval '89 days' and s.current_period_end < now() + interval '93 days', 'three months paid';
+  assert public.ws_effective_status((select v::uuid from ids where k = 'a')) = 'active', 'effective active';
+  begin
+    perform public.platform_confirm_payment((select v::uuid from ids where k = 'pay'), null);
+    assert false, 'cannot confirm twice';
+  exception when raise_exception then null; end;
+  assert exists (select 1 from public.workspace_audit_logs where action = 'platform.confirm_payment'), 'confirmation audited';
+end $$;
+
+-- Paid period ends: grace (past_due, still writable), then expired (read-only).
+select pg_temp.as_service() \gset
+update public.workspace_subscriptions set current_period_end = now() - interval '1 day'
+where workspace_id = (select v::uuid from ids where k = 'a');
+select pg_temp.as_user('10000000-0000-0000-0000-00000000000a') \gset
+do $$ begin
+  assert public.ws_effective_status((select v::uuid from ids where k = 'a')) = 'past_due', 'grace period after paid period';
+  assert public.ws_can_write((select v::uuid from ids where k = 'a')), 'grace period keeps access';
+end $$;
+select pg_temp.as_service() \gset
+update public.workspace_subscriptions set current_period_end = now() - interval '8 days'
+where workspace_id = (select v::uuid from ids where k = 'a');
+select pg_temp.as_user('10000000-0000-0000-0000-00000000000a') \gset
+do $$ begin
+  assert public.ws_effective_status((select v::uuid from ids where k = 'a')) = 'expired', 'expired after 7-day grace';
+  assert not public.ws_can_write((select v::uuid from ids where k = 'a')), 'expired paid workspace is read-only';
+  assert (select count(*) from public.workspace_tasks) = 2, 'data kept after paid period ends';
+end $$;
+
 select pg_temp.as_service() \gset
 \echo 'workspace.test.sql: all assertions passed'
