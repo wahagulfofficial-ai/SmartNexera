@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock, Plus, Send, Sparkles } from "lucide-react";
+import { Check, Copy, FileText, Loader2, Lock, Paperclip, Plus, Send, Sparkles, X } from "lucide-react";
 
-type Msg = { role: "user" | "assistant"; content: string };
+type Msg = { role: "user" | "assistant"; content: string; files?: string[] };
+
+const MAX_FILES = 3;
+const MAX_BYTES = 4 * 1024 * 1024;
+const ACCEPT = ".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword";
 
 export type ChatLabels = {
   assistantTitle: string;
@@ -17,6 +21,13 @@ export type ChatLabels = {
   chatExpired: string;
   chatNotConfigured: string;
   privateNote: string;
+  attach: string;
+  attachHint: string;
+  removeFile: string;
+  copy: string;
+  copied: string;
+  /** Use {name} for the file name. */
+  fileErrors: { too_large: string; unsupported: string; empty: string; unreadable: string; too_many: string };
 };
 
 /** Bold (**text**) and line breaks only; everything else is plain text. */
@@ -49,7 +60,40 @@ export function WorkspaceAssistantChat({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(disabled ? labels.chatExpired : null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function fileError(code: keyof ChatLabels["fileErrors"], name = "") {
+    return labels.fileErrors[code].replace("{name}", name);
+  }
+
+  function onPickFiles(e: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    setError(null);
+    const next = [...files];
+    for (const f of picked) {
+      const ext = f.name.toLowerCase().split(".").pop();
+      if (!["pdf", "docx", "doc"].includes(ext ?? "")) return setError(fileError("unsupported", f.name));
+      // Vercel accepts request bodies up to ~4.5 MB, so the limit is for all files together.
+      if (f.size + next.reduce((n, x) => n + x.size, 0) > MAX_BYTES) return setError(fileError("too_large", f.name));
+      if (next.length >= MAX_FILES) return setError(fileError("too_many"));
+      if (!next.some((x) => x.name === f.name && x.size === f.size)) next.push(f);
+    }
+    setFiles(next);
+  }
+
+  async function copyMessage(i: number, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIndex(i);
+      setTimeout(() => setCopiedIndex((c) => (c === i ? null : c)), 2000);
+    } catch {
+      /* clipboard not available */
+    }
+  }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -57,26 +101,47 @@ export function WorkspaceAssistantChat({
 
   async function send(text: string) {
     const message = text.trim();
-    if (!message || loading || disabled) return;
+    const attached = files;
+    if ((!message && attached.length === 0) || loading || disabled) return;
     setError(null);
     setInput("");
-    setMessages((m) => [...m, { role: "user", content: message }]);
+    setFiles([]);
+    setMessages((m) => [...m, { role: "user", content: message, files: attached.map((f) => f.name) }]);
     setLoading(true);
     try {
-      const res = await fetch("/api/workspace/assistant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId, message }),
-      });
+      let res: Response;
+      if (attached.length) {
+        const form = new FormData();
+        if (conversationId) form.set("conversationId", conversationId);
+        form.set("message", message);
+        for (const f of attached) form.append("files", f);
+        res = await fetch("/api/workspace/assistant", { method: "POST", body: form });
+      } else {
+        res = await fetch("/api/workspace/assistant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversationId, message }),
+        });
+      }
       const data = await res.json().catch(() => ({}));
       if (data.conversationId && data.conversationId !== conversationId) {
         setConversationId(data.conversationId);
         window.history.replaceState(null, "", `/app?c=${data.conversationId}`);
       }
       if (!res.ok || !data.reply) {
+        const code = typeof data.error === "string" && data.error.startsWith("file_") ? data.error.slice(5) : null;
+        if (code && code in labels.fileErrors) {
+          // Nothing was saved: take the message back so the user can fix the file and resend.
+          setMessages((m) => m.slice(0, -1));
+          setInput(message);
+          setError(fileError(code as keyof ChatLabels["fileErrors"], data.fileName ?? ""));
+          return;
+        }
         setError(
           res.status === 429 ? labels.chatLimited
           : res.status === 402 ? labels.chatExpired
+          : res.status === 413 ? fileError("too_large", attached[0]?.name ?? "")
+          : data.error === "too_many_files" ? fileError("too_many")
           : data.error === "ai_not_configured" ? labels.chatNotConfigured
           : labels.chatError,
         );
@@ -105,6 +170,7 @@ export function WorkspaceAssistantChat({
 
   function newChat() {
     setMessages([]);
+    setFiles([]);
     setConversationId(null);
     setError(disabled ? labels.chatExpired : null);
     window.history.replaceState(null, "", "/app");
@@ -144,7 +210,26 @@ export function WorkspaceAssistantChat({
                 m.role === "user" ? "bg-brand text-white" : "bg-white/5 text-slate-100"
               }`}
             >
+              {m.files && m.files.length > 0 && (
+                <ul className="mb-2 flex flex-wrap gap-1.5">
+                  {m.files.map((f) => (
+                    <li key={f} className="inline-flex max-w-full items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 text-xs">
+                      <FileText className="h-3 w-3 shrink-0" /> <span className="truncate">{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <Rich text={m.content} />
+              {m.role === "assistant" && (
+                <button
+                  type="button"
+                  onClick={() => void copyMessage(i, m.content)}
+                  className="mt-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-slate-400 hover:bg-white/5 hover:text-white"
+                >
+                  {copiedIndex === i ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copiedIndex === i ? labels.copied : labels.copy}
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -158,7 +243,37 @@ export function WorkspaceAssistantChat({
       </div>
 
       <form onSubmit={onSubmit} className="border-t border-white/10 p-3">
+        {files.length > 0 && (
+          <ul className="mb-2 flex flex-wrap gap-2">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${i}`} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-200">
+                <FileText className="h-3.5 w-3.5 shrink-0 text-cyan" />
+                <span className="max-w-[12rem] truncate">{f.name}</span>
+                <span className="text-slate-500">{Math.max(1, Math.round(f.size / 1024))} KB</span>
+                <button
+                  type="button"
+                  onClick={() => setFiles((all) => all.filter((_, j) => j !== i))}
+                  className="rounded p-0.5 hover:bg-white/10"
+                  aria-label={`${labels.removeFile}: ${f.name}`}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex items-end gap-2">
+          <input ref={fileRef} type="file" accept={ACCEPT} multiple hidden onChange={onPickFiles} />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={loading || disabled || files.length >= MAX_FILES}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 text-slate-300 hover:border-cyan/40 hover:text-white disabled:opacity-50"
+            aria-label={labels.attach}
+            title={labels.attachHint}
+          >
+            <Paperclip className="h-4 w-4" />
+          </button>
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -172,7 +287,7 @@ export function WorkspaceAssistantChat({
           />
           <button
             type="submit"
-            disabled={loading || disabled || !input.trim()}
+            disabled={loading || disabled || (!input.trim() && files.length === 0)}
             className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold hover:bg-brand-600 disabled:opacity-50"
             aria-label={labels.send}
           >
@@ -180,7 +295,7 @@ export function WorkspaceAssistantChat({
           </button>
         </div>
         <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-          <Lock className="h-3 w-3" /> {labels.privateNote}
+          <Lock className="h-3 w-3" /> {labels.privateNote} {labels.attachHint}
         </p>
       </form>
     </div>

@@ -5,8 +5,16 @@ import { getServerClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { buildAssistantPrompt } from "@/lib/workspace/prompt";
+import {
+  AttachmentError,
+  MAX_FILES_PER_MESSAGE,
+  MAX_FILE_BYTES,
+  attachmentBlock,
+  extractFile,
+  type ExtractedFile,
+} from "@/lib/workspace/attachments";
 
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 const MODEL = process.env.ASSISTANT_AI_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
 const MAX_TOOL_ROUNDS = 3;
@@ -14,8 +22,17 @@ const HISTORY = 30;
 
 const bodySchema = z.object({
   conversationId: z.string().uuid().nullish(),
-  message: z.string().trim().min(1).max(4000),
+  message: z.string().trim().max(4000),
 });
+
+type AttachmentRow = {
+  message_id: number;
+  file_name: string;
+  file_type: string;
+  page_count: number | null;
+  text_content: string;
+  truncated: boolean;
+};
 
 const tools: Anthropic.Beta.BetaTool[] = [
   {
@@ -59,15 +76,31 @@ export async function POST(request: Request) {
   const day = rateLimit(`ws-assistant:d:${user.id}`, 400, 24 * 60 * 60 * 1000);
   if (!minute.ok || !day.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
 
+  // JSON for plain messages; multipart form data when files are attached.
   let body: unknown;
+  let files: File[] = [];
   try {
-    body = await request.json();
+    if ((request.headers.get("content-type") ?? "").startsWith("multipart/form-data")) {
+      const form = await request.formData();
+      body = { conversationId: form.get("conversationId") || null, message: String(form.get("message") ?? "") };
+      files = form.getAll("files").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f);
+    } else {
+      body = await request.json();
+    }
   } catch {
-    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "validation" }, { status: 422 });
-  const input = parsed.data;
+  if (files.length > MAX_FILES_PER_MESSAGE) return NextResponse.json({ error: "too_many_files" }, { status: 422 });
+  if (files.reduce((n, f) => n + f.size, 0) > MAX_FILE_BYTES) {
+    return NextResponse.json({ error: "file_too_large", fileName: files[files.length - 1]?.name ?? "" }, { status: 422 });
+  }
+  if (!parsed.data.message && files.length === 0) return NextResponse.json({ error: "validation" }, { status: 422 });
+  const input = {
+    ...parsed.data,
+    message: parsed.data.message || (files.length === 1 ? "Please review the attached document." : "Please review the attached documents."),
+  };
 
   // Membership, workspace and access are read with the user's own session, so RLS applies.
   const { data: member } = await supabase
@@ -82,6 +115,19 @@ export async function POST(request: Request) {
   const { data: canWrite } = await supabase.rpc("ws_can_write", { ws });
   if (!canWrite) return NextResponse.json({ error: "inactive" }, { status: 402 });
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "ai_not_configured" }, { status: 503 });
+
+  // Read the files before writing anything, so a bad file saves nothing.
+  const extracted: ExtractedFile[] = [];
+  for (const file of files) {
+    try {
+      extracted.push(await extractFile(file));
+    } catch (err) {
+      if (err instanceof AttachmentError) {
+        return NextResponse.json({ error: `file_${err.code}`, fileName: err.fileName }, { status: 422 });
+      }
+      throw err;
+    }
+  }
 
   const [{ data: workspace }, { data: dept }, { data: customRole }] = await Promise.all([
     supabase.from("workspaces").select("name, industry, country, time_zone").eq("id", ws).single(),
@@ -103,27 +149,69 @@ export async function POST(request: Request) {
   if (!conversationId) {
     const { data, error } = await supabase
       .from("assistant_conversations")
-      .insert({ workspace_id: ws, user_id: user.id, title: input.message.slice(0, 80) })
+      .insert({ workspace_id: ws, user_id: user.id, title: (parsed.data.message || extracted[0]?.fileName || input.message).slice(0, 80) })
       .select("id")
       .single();
     if (error || !data) return NextResponse.json({ error: "storage" }, { status: 500 });
     conversationId = data.id as string;
   }
-  const { error: msgErr } = await supabase
+  const { data: userMsg, error: msgErr } = await supabase
     .from("assistant_messages")
-    .insert({ conversation_id: conversationId, workspace_id: ws, user_id: user.id, role: "user", content: input.message });
-  if (msgErr) return NextResponse.json({ error: "storage" }, { status: 500 });
+    .insert({ conversation_id: conversationId, workspace_id: ws, user_id: user.id, role: "user", content: input.message })
+    .select("id")
+    .single();
+  if (msgErr || !userMsg) return NextResponse.json({ error: "storage" }, { status: 500 });
+
+  if (extracted.length) {
+    const { error: attErr } = await supabase.from("assistant_attachments").insert(
+      extracted.map((f) => ({
+        message_id: userMsg.id,
+        conversation_id: conversationId,
+        workspace_id: ws,
+        user_id: user.id,
+        file_name: f.fileName,
+        file_type: f.fileType,
+        size_bytes: f.sizeBytes,
+        page_count: f.pageCount,
+        text_content: f.text,
+        truncated: f.truncated,
+      })),
+    );
+    if (attErr) {
+      console.error("[ws-assistant] attachment save failed", attErr.message);
+      await supabase.from("assistant_messages").delete().eq("id", userMsg.id);
+      return NextResponse.json({ error: "storage" }, { status: 500 });
+    }
+  }
 
   // History comes from the database, never from the client.
-  const { data: history } = await supabase
-    .from("assistant_messages")
-    .select("role, content")
-    .eq("conversation_id", conversationId)
-    .order("id", { ascending: false })
-    .limit(HISTORY);
-  const messages: Anthropic.Beta.BetaMessageParam[] = (history ?? [])
-    .reverse()
-    .map((m) => ({ role: m.role as "user" | "assistant", content: m.content as string }));
+  const [{ data: history }, { data: attachmentRows }] = await Promise.all([
+    supabase
+      .from("assistant_messages")
+      .select("id, role, content")
+      .eq("conversation_id", conversationId)
+      .order("id", { ascending: false })
+      .limit(HISTORY),
+    supabase
+      .from("assistant_attachments")
+      .select("message_id, file_name, file_type, page_count, text_content, truncated")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: true }),
+  ]);
+  const byMessage = new Map<number, AttachmentRow[]>();
+  for (const a of (attachmentRows ?? []) as AttachmentRow[]) {
+    byMessage.set(a.message_id, [...(byMessage.get(a.message_id) ?? []), a]);
+  }
+  let lastDocBlock: Anthropic.Beta.BetaTextBlockParam | null = null;
+  const messages: Anthropic.Beta.BetaMessageParam[] = (history ?? []).reverse().map((m) => {
+    const docs = m.role === "user" ? byMessage.get(m.id as number) : undefined;
+    if (!docs?.length) return { role: m.role as "user" | "assistant", content: m.content as string };
+    const blocks: Anthropic.Beta.BetaTextBlockParam[] = docs.map((d) => ({ type: "text", text: attachmentBlock(d) }));
+    lastDocBlock = blocks[blocks.length - 1];
+    return { role: "user" as const, content: [...blocks, { type: "text", text: m.content as string }] };
+  });
+  // Cache up to the newest document, so follow-up questions about it are cheaper.
+  if (lastDocBlock) (lastDocBlock as Anthropic.Beta.BetaTextBlockParam).cache_control = { type: "ephemeral" };
   while (messages.length && messages[0].role !== "user") messages.shift();
 
   const system = buildAssistantPrompt({
@@ -149,7 +237,7 @@ export async function POST(request: Request) {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const response = await client.beta.messages.create({
         model: MODEL,
-        max_tokens: 4000,
+        max_tokens: 8000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         output_config: { effort: "low" },
@@ -240,5 +328,5 @@ export async function POST(request: Request) {
     .insert({ conversation_id: conversationId, workspace_id: ws, user_id: user.id, role: "assistant", content: reply.slice(0, 20000) });
   await supabase.from("assistant_conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
 
-  return NextResponse.json({ reply, conversationId, tasksChanged });
+  return NextResponse.json({ reply, conversationId, tasksChanged, attachments: extracted.map((f) => f.fileName) });
 }

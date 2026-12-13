@@ -22,7 +22,7 @@ export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
   // Overdue tasks and tasks due in the next 24 hours.
   const endOfDay = isoFromNow(24 * 60 * 60 * 1000);
 
-  const [{ data: tasks }, { data: chats }, { data: msgs }] = await Promise.all([
+  const [{ data: tasks }, { data: chats }, { data: msgs }, { data: files }] = await Promise.all([
     supabase
       .from("workspace_tasks")
       .select("id, title, due_at, priority, status")
@@ -39,9 +39,14 @@ export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
       .order("updated_at", { ascending: false })
       .limit(8),
     c
-      ? supabase.from("assistant_messages").select("role, content").eq("conversation_id", c).order("id").limit(200)
-      : Promise.resolve({ data: [] as { role: string; content: string }[] }),
+      ? supabase.from("assistant_messages").select("id, role, content").eq("conversation_id", c).order("id").limit(200)
+      : Promise.resolve({ data: [] as { id: number; role: string; content: string }[] }),
+    c
+      ? supabase.from("assistant_attachments").select("message_id, file_name").eq("conversation_id", c).order("created_at")
+      : Promise.resolve({ data: [] as { message_id: number; file_name: string }[] }),
   ]);
+  const filesByMessage = new Map<number, string[]>();
+  for (const f of files ?? []) filesByMessage.set(f.message_id, [...(filesByMessage.get(f.message_id) ?? []), f.file_name]);
 
   const pack = isBuiltInJobRole(member.jobRole) ? ROLE_PACKS[member.jobRole] : ROLE_PACKS.other;
   const starters = pack.starters[locale] ?? pack.starters.en;
@@ -65,9 +70,19 @@ export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
             chatExpired: t.chatExpired,
             chatNotConfigured: t.chatNotConfigured,
             privateNote: t.privateNote,
+            attach: t.attach,
+            attachHint: t.attachHint,
+            removeFile: t.removeFile,
+            copy: t.copy,
+            copied: t.copied,
+            fileErrors: t.fileErrors,
           }}
           starters={starters}
-          initialMessages={(msgs ?? []).map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))}
+          initialMessages={(msgs ?? []).map((m) => ({
+            role: m.role as "user" | "assistant",
+            content: m.content,
+            files: filesByMessage.get(m.id),
+          }))}
           conversationId={c}
           disabled={!canUseAssistant(status)}
         />
