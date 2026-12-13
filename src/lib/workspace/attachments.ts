@@ -9,6 +9,8 @@ import "server-only";
 
 export const MAX_TOTAL_BYTES = 4 * 1024 * 1024; // Vercel functions accept bodies up to ~4.5 MB
 export const MAX_FILE_BYTES = MAX_TOTAL_BYTES;
+/** Documents uploaded straight to private storage from the browser skip the Vercel body limit. */
+export const MAX_STORED_BYTES = 25 * 1024 * 1024;
 export const MAX_TEXT_CHARS = 150_000; // ~35k tokens, enough for long reports
 export const MAX_FILES_PER_MESSAGE = 5;
 const MAX_SHEET_ROWS = 3000;
@@ -25,6 +27,8 @@ export type ExtractedFile = {
   text: string | null;
   truncated: boolean;
   image: { mediaType: ImageMediaType; base64: string } | null;
+  /** The original bytes, so the server can hand the real file to the code sandbox. Never stored in the database. */
+  bytes: Uint8Array;
 };
 
 export type AttachmentErrorCode = "too_large" | "unsupported" | "old_format" | "empty" | "unreadable";
@@ -140,7 +144,13 @@ export async function xlsxToText(bytes: Uint8Array): Promise<{ text: string; she
   }));
 
   const parts: string[] = [];
-  for (const sheet of sheets) {
+  let chars = 0;
+  for (const [i, sheet] of sheets.entries()) {
+    // Very large workbooks: stop reading once the text limit is reached.
+    if (chars > MAX_TEXT_CHARS) {
+      parts.push(`[... ${sheets.length - i} more sheets not shown as text]`);
+      break;
+    }
     const xml = sheet.target ? await read(`xl/${sheet.target}`) : "";
     if (!xml) continue;
     const lines: string[] = [];
@@ -168,7 +178,11 @@ export async function xlsxToText(bytes: Uint8Array): Promise<{ text: string; she
       }
       if (cells.some(Boolean)) lines.push(cells.join(" | "));
     }
-    if (lines.length) parts.push(`## Sheet: ${sheet.name}\n${lines.join("\n")}`);
+    if (lines.length) {
+      const part = `## Sheet: ${sheet.name}\n${lines.join("\n")}`;
+      chars += part.length;
+      parts.push(part);
+    }
   }
   return { text: parts.join("\n\n"), sheets: sheets.length };
 }
@@ -189,10 +203,10 @@ export async function pptxToText(bytes: Uint8Array): Promise<{ text: string; sli
   return { text: parts.join("\n\n"), slides: slides.length };
 }
 
-export async function extractFile(file: File): Promise<ExtractedFile> {
+export async function extractFile(file: File, maxBytes: number = MAX_FILE_BYTES): Promise<ExtractedFile> {
   const fileName = safeFileName(file.name);
   if (file.size <= 0) throw new AttachmentError("empty", fileName);
-  if (file.size > MAX_FILE_BYTES) throw new AttachmentError("too_large", fileName);
+  if (file.size > maxBytes) throw new AttachmentError("too_large", fileName);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const fileType = detectType(fileName, bytes);
   if (fileType === "old_format") throw new AttachmentError("old_format", fileName);
@@ -207,6 +221,7 @@ export async function extractFile(file: File): Promise<ExtractedFile> {
       text: null,
       truncated: false,
       image: { mediaType: imageType(bytes)!, base64: Buffer.from(bytes).toString("base64") },
+      bytes,
     };
   }
 
@@ -247,7 +262,7 @@ export async function extractFile(file: File): Promise<ExtractedFile> {
   if (!text.replace(/\[(Page|Slide) \d+\]/g, "").trim()) throw new AttachmentError("empty", fileName);
   const truncated = text.length > MAX_TEXT_CHARS;
   if (truncated) text = text.slice(0, MAX_TEXT_CHARS);
-  return { fileName, fileType, sizeBytes: file.size, pageCount, text, truncated, image: null };
+  return { fileName, fileType, sizeBytes: file.size, pageCount, text, truncated, image: null, bytes };
 }
 
 const COUNT_LABEL: Partial<Record<string, string>> = { pdf: "pages", xlsx: "sheets", pptx: "slides" };

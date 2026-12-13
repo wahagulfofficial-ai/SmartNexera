@@ -173,11 +173,42 @@ do $$ begin
   exception when check_violation then null; end;
 end $$;
 
+-- Files the assistant creates, and originals in private storage
+insert into public.assistant_messages (conversation_id, workspace_id, user_id, role, content)
+values ('50000000-0000-0000-0000-000000000001', (select v::uuid from ids where k = 'a'), '10000000-0000-0000-0000-00000000000b', 'assistant', 'Here is the workbook');
+insert into public.assistant_files (message_id, conversation_id, workspace_id, user_id, file_name, mime_type, size_bytes, storage_path)
+values ((select max(id) from public.assistant_messages), '50000000-0000-0000-0000-000000000001', (select v::uuid from ids where k = 'a'),
+        '10000000-0000-0000-0000-00000000000b', 'daily-report.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 2048,
+        '10000000-0000-0000-0000-00000000000b/outputs/x/daily-report.xlsx');
+insert into storage.objects (bucket_id, name) values ('assistant-files', '10000000-0000-0000-0000-00000000000b/uploads/x/report.xlsx');
+do $$ begin
+  assert (select count(*) from public.assistant_files) = 1, 'author reads own generated files';
+  assert (select count(*) from storage.objects where bucket_id = 'assistant-files') = 1, 'author reads own stored files';
+  begin
+    insert into public.assistant_files (message_id, conversation_id, workspace_id, user_id, file_name, mime_type, size_bytes, storage_path)
+    values ((select max(id) from public.assistant_messages), '50000000-0000-0000-0000-000000000001', (select v::uuid from ids where k = 'a'),
+            '10000000-0000-0000-0000-00000000000b', 'x.xlsx', 'application/octet-stream', 1, '10000000-0000-0000-0000-00000000000a/x.xlsx');
+    assert false, 'generated file path must be in the author''s folder';
+  exception when check_violation then null; end;
+  begin
+    insert into public.assistant_files (message_id, conversation_id, workspace_id, user_id, file_name, mime_type, size_bytes, storage_path)
+    values ((select min(id) from public.assistant_messages), '50000000-0000-0000-0000-000000000001', (select v::uuid from ids where k = 'a'),
+            '10000000-0000-0000-0000-00000000000b', 'x.xlsx', 'application/octet-stream', 1, '10000000-0000-0000-0000-00000000000b/x.xlsx');
+    assert false, 'generated files attach only to assistant messages';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('assistant-files', '10000000-0000-0000-0000-00000000000a/uploads/evil.xlsx');
+    assert false, 'cannot upload into another user''s folder';
+  exception when insufficient_privilege then null; end;
+end $$;
+
 select pg_temp.as_user('10000000-0000-0000-0000-00000000000a') \gset
 do $$ begin
   assert (select count(*) from public.assistant_conversations) = 0, 'workspace owner cannot read employee conversations';
   assert (select count(*) from public.assistant_messages) = 0, 'workspace owner cannot read employee messages';
   assert (select count(*) from public.assistant_attachments) = 0, 'workspace owner cannot read employee attachments';
+  assert (select count(*) from public.assistant_files) = 0, 'workspace owner cannot read employee generated files';
+  assert (select count(*) from storage.objects where bucket_id = 'assistant-files') = 0, 'workspace owner cannot read employee stored files';
   begin
     insert into public.assistant_messages (conversation_id, workspace_id, user_id, role, content)
     values ('50000000-0000-0000-0000-000000000001', (select v::uuid from ids where k = 'a'), '10000000-0000-0000-0000-00000000000a', 'user', 'inject');
@@ -192,6 +223,8 @@ do $$ begin
   assert (select count(*) from public.assistant_conversations) = 0, 'platform admin cannot read conversations';
   assert (select count(*) from public.assistant_messages) = 0, 'platform admin cannot read messages';
   assert (select count(*) from public.assistant_attachments) = 0, 'platform admin cannot read attachments';
+  assert (select count(*) from public.assistant_files) = 0, 'platform admin cannot read generated files';
+  assert (select count(*) from storage.objects where bucket_id = 'assistant-files') = 0, 'platform admin cannot read stored files';
   assert (select count(*) from public.workspace_tasks) = 0, 'platform admin cannot read tasks';
 end $$;
 

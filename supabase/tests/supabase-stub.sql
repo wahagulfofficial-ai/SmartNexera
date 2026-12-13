@@ -18,6 +18,7 @@ create or replace function auth.uid() returns uuid language sql stable as $$
 $$;
 grant select on auth.users to authenticated, service_role;
 
-create table if not exists storage.buckets (id text primary key, name text, public boolean);
+create table if not exists storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
 create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
 alter table storage.objects enable row level security;
+grant select, insert, delete on storage.objects to authenticated;

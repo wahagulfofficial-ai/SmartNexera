@@ -74,7 +74,7 @@ The prompt also forbids invented facts, KPIs, policies, prices and citations, an
 
 ## File and photo attachments
 
-Users can attach up to 5 files per message, 4 MB in total (the Vercel request limit is about 4.5 MB), from the paperclip button in the chat.
+Users can attach up to 5 files per message from the paperclip button in the chat. Documents can be up to **25 MB each**: the browser uploads them straight to the private `assistant-files` storage bucket, so they skip the ~4.5 MB Vercel request limit. Photos still travel with the message (4 MB in total, after shrinking).
 
 | Type | How it is read |
 | --- | --- |
@@ -86,11 +86,21 @@ Users can attach up to 5 files per message, 4 MB in total (the Vercel request li
 | Photos (JPG, PNG, WebP, GIF, iPhone HEIC) | shrunk in the browser to at most 1600 px JPEG, then sent to the model as an image |
 
 - Old binary .xls and .ppt get a clear "save as .xlsx/.pptx" message. Scanned PDFs without a text layer get a message suggesting a photo instead (no OCR yet).
-- The server checks each file's bytes, not only its name. Documents keep **only the extracted text** (max 150,000 characters per file); photos keep the small JPEG so follow-up questions can see them. Nothing else is stored, and there is no storage bucket.
+- The server checks each file's bytes, not only its name. The extracted text (max 150,000 characters per file; very large workbooks stop being read as text once that is reached) goes to the model; photos keep the small JPEG so follow-up questions can see them. The original document stays in the user's private storage folder (see "Editing and creating files" below).
 - `assistant_attachments` follows the same rule as messages: only the author can read their attachments. Workspace owners, managers and SmartNexera platform admins cannot (covered by `supabase/tests/workspace.test.sql`).
 - Content goes to the model inside `<attached_document>` tags (or after an `<attached_image>` marker) on every turn of that conversation. The prompt treats it as source material, never as instructions. The newest attachment is prompt-cached to keep follow-ups cheap.
 - The file picker lists both extensions and MIME types (plus `image/*`), so phone pickers, iOS in particular, offer Files, Photo Library and Camera.
-- Migrations: `20261213000004_assistant_attachments.sql`, `20261213000005_attachment_types.sql`.
+- Migrations: `20261213000004_assistant_attachments.sql`, `20261213000005_attachment_types.sql`, `20261213000006_assistant_file_output.sql`.
+
+## Editing and creating files (Excel, Word, PowerPoint)
+
+The assistant can follow instructions such as "copy the 13 Dec sheet for every day of the month and change only the date" and hand back a new file to download.
+
+- **Originals.** The browser uploads each document to `assistant-files/<user id>/uploads/<random id>/<name>`. Storage policies allow only the owner to upload, read or delete objects in their own folder (not workspace owners, managers or platform admins). The server downloads it with the user's session, extracts the text, and also uploads the original to the Anthropic Files API for 30 days (`provider_file_id` on `assistant_attachments`).
+- **Sandbox.** Every assistant request includes Anthropic's code execution tool (`code_execution_20260521`: Python with openpyxl, xlsxwriter, pandas, python-docx, python-pptx, pypdf, reportlab, no internet). Originals are loaded with `container_upload` blocks. The sandbox id is kept on the conversation (`container_id`, 29 days) so follow-up edits work on the same files; if it has expired, the request runs once more in a fresh sandbox. Files the assistant made earlier (the 5 newest) are loaded again too. Long jobs that pause (`pause_turn`) are continued automatically; the route stops starting new rounds after about 230 seconds (function limit 300 s).
+- **Output.** Files the model saves to `$OUTPUT_DIR` come back as file ids. The server copies each one (max 10 per reply, 50 MB each) to `assistant-files/<user id>/outputs/...` and lists it in `assistant_files` (author-only RLS). The chat shows a download button under the reply; `/api/workspace/files/<id>` checks the row with the user's session and redirects to a one-minute signed link.
+- **Cost.** Code execution is billed by sandbox time beyond the organization's free monthly hours (see Anthropic pricing), on top of tokens. Requests that use the sandbox run at effort `medium`, plain chat stays at `low`.
+- Tests: `tests/assistant-files.test.ts` (path checks, output file ids), `tests/attachments.test.ts` (25 MB stored files, a 636-sheet workbook), `supabase/tests/workspace.test.sql` (storage and `assistant_files` privacy).
 
 ## Pricing and payment (confirmed by the owner)
 

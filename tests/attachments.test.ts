@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import JSZip from "jszip";
 import {
   AttachmentError,
   MAX_FILE_BYTES,
+  MAX_STORED_BYTES,
+  MAX_TEXT_CHARS,
   attachmentBlock,
   cleanText,
   detectType,
@@ -38,6 +41,38 @@ describe("attachments", () => {
     await expect(extractFile(new File([], "empty.pdf"))).rejects.toMatchObject({ code: "empty" });
     const big = new File([new Uint8Array(MAX_FILE_BYTES + 1)], "big.pdf");
     await expect(extractFile(big)).rejects.toMatchObject({ code: "too_large" });
+  });
+
+  it("accepts larger documents from private storage, up to 25 MB, and keeps the original bytes", async () => {
+    const line = "date,area,reading\n";
+    const csv = new File([line.repeat(Math.ceil((MAX_FILE_BYTES + 10) / line.length))], "big.csv");
+    const out = await extractFile(csv, MAX_STORED_BYTES);
+    expect(out.truncated).toBe(true);
+    expect(out.bytes.length).toBe(csv.size);
+    await expect(extractFile(new File([new Uint8Array(MAX_STORED_BYTES + 1)], "huge.csv"), MAX_STORED_BYTES)).rejects.toMatchObject({ code: "too_large" });
+  });
+
+  it("stops reading a workbook with hundreds of sheets once the text limit is reached", async () => {
+    const zip = new JSZip();
+    const count = 636;
+    const row = (n: number) => `<row r="${n}"><c r="A${n}" t="inlineStr"><is><t>${"Inspection item ".repeat(20)}${n}</t></is></c></row>`;
+    const sheetXml = `<worksheet><sheetData>${Array.from({ length: 30 }, (_, i) => row(i + 1)).join("")}</sheetData></worksheet>`;
+    zip.file(
+      "xl/workbook.xml",
+      `<workbook><sheets>${Array.from({ length: count }, (_, i) => `<sheet name="${i + 1} Dec" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`,
+    );
+    zip.file(
+      "xl/_rels/workbook.xml.rels",
+      `<Relationships>${Array.from({ length: count }, (_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>`,
+    );
+    for (let i = 1; i <= count; i++) zip.file(`xl/worksheets/sheet${i}.xml`, sheetXml);
+    zip.file("[Content_Types].xml", "<Types/>");
+    const bytes = new Uint8Array(await zip.generateAsync({ type: "arraybuffer" }));
+    const out = await extractFile(new File([bytes], "daily.xlsx"), MAX_STORED_BYTES);
+    expect(out.pageCount).toBe(count);
+    expect(out.truncated).toBe(true);
+    expect(out.text!.length).toBe(MAX_TEXT_CHARS);
+    expect(out.bytes.length).toBe(bytes.length);
   });
 
   it("cleans text and file names", () => {
