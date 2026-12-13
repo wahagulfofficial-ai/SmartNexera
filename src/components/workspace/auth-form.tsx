@@ -22,6 +22,10 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
     !configured ? t.notConfigured : params.get("error") === "link" ? t.genericError : null,
   );
   const [notice, setNotice] = useState<string | null>(null);
+  // Offer a password reset next to the error when sign-in fails or the email already has an account.
+  const [offerReset, setOfferReset] = useState(false);
+  const [email, setEmail] = useState(params.get("email") ?? "");
+  const resetHref = `/${locale}/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ""}`;
   const invited = next.startsWith("/app/invite/");
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -33,13 +37,16 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
     setLoading(true);
     setError(null);
     setNotice(null);
+    setOfferReset(false);
     const supabase = getBrowserClient();
     const callback = (target: string) => `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(target)}`;
     try {
       if (mode === "sign-in") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
-          setError(/confirm/i.test(error.message) ? t.notVerified : t.invalid);
+          const notVerified = /confirm/i.test(error.message);
+          setError(notVerified ? t.notVerified : t.invalid);
+          setOfferReset(!notVerified);
           return;
         }
         router.replace(next);
@@ -56,6 +63,12 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
         });
         if (error) {
           setError(t.genericError);
+          return;
+        }
+        // Supabase answers a sign-up for an existing email with a user that has no identities, and sends no email.
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setError(t.alreadyRegistered);
+          setOfferReset(true);
           return;
         }
         if (data.session) {
@@ -87,7 +100,16 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
       )}
       <label className="block">
         <span className={label}>{t.email}</span>
-        <input name="email" type="email" required maxLength={200} autoComplete="email" className={inputClass} />
+        <input
+          name="email"
+          type="email"
+          required
+          maxLength={200}
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className={inputClass}
+        />
       </label>
       {mode !== "forgot" && (
         <label className="block">
@@ -103,7 +125,30 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
           {mode === "sign-up" && <span className="mt-1 block text-xs text-slate-500">{t.passwordHint}</span>}
         </label>
       )}
-      {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
+      {mode === "sign-in" && (
+        <div className="-mt-2 flex justify-end">
+          <Link href={resetHref} className="text-sm font-medium text-cyan hover:underline">
+            {t.forgot}
+          </Link>
+        </div>
+      )}
+      {error && (
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300" role="alert">
+          <p>{error}</p>
+          {offerReset && (
+            <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+              <Link href={resetHref} className="font-semibold text-white underline underline-offset-2">
+                {t.resetPassword}
+              </Link>
+              {mode === "sign-up" && (
+                <Link href={`/${locale}/sign-in${nextQuery}`} className="font-semibold text-white underline underline-offset-2">
+                  {t.signIn}
+                </Link>
+              )}
+            </p>
+          )}
+        </div>
+      )}
       {notice && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200" role="status">{notice}</p>}
       <button
         type="submit"
@@ -117,7 +162,6 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
         {mode === "sign-in" && (
           <>
             <span>{t.noAccount} <Link href={`/${locale}/sign-up${nextQuery}`} className="text-cyan hover:underline">{t.startTrial}</Link></span>
-            <Link href={`/${locale}/forgot-password`} className="hover:text-white">{t.forgot}</Link>
           </>
         )}
         {mode === "sign-up" && (
