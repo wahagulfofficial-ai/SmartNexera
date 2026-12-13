@@ -13,10 +13,12 @@ function preferredLocale(request: NextRequest) {
   return defaultLocale;
 }
 
-async function handleAdmin(request: NextRequest) {
+async function handleAdmin(request: NextRequest, area: "admin" | "app" = "admin") {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const isLogin = request.nextUrl.pathname.startsWith("/admin/login");
+  const path = request.nextUrl.pathname;
+  // Invitation pages explain how to sign in, so they are reachable signed out.
+  const isLogin = area === "admin" ? path.startsWith("/admin/login") : path.startsWith("/app/invite/");
   if (!url || !key) return NextResponse.next();
 
   let response = NextResponse.next({ request });
@@ -38,8 +40,13 @@ async function handleAdmin(request: NextRequest) {
   const { data } = await supabase.auth.getUser();
   if (!data.user && !isLogin) {
     const redirect = request.nextUrl.clone();
-    redirect.pathname = "/admin/login";
-    redirect.search = "";
+    if (area === "app") {
+      redirect.pathname = `/${preferredLocale(request)}/sign-in`;
+      redirect.search = `?next=${encodeURIComponent(path)}`;
+    } else {
+      redirect.pathname = "/admin/login";
+      redirect.search = "";
+    }
     return NextResponse.redirect(redirect);
   }
   return response;
@@ -50,6 +57,9 @@ export async function proxy(request: NextRequest) {
 
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     return handleAdmin(request);
+  }
+  if (pathname === "/app" || pathname.startsWith("/app/")) {
+    return handleAdmin(request, "app");
   }
 
   const hasLocale = locales.some((l) => pathname === `/${l}` || pathname.startsWith(`/${l}/`));

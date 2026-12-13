@@ -9,6 +9,8 @@ export const en = {
     about: "About",
     services: "Services",
     aiAgents: "AI Agents",
+    assistant: "AI Assistant",
+    signIn: "Sign in",
     industries: "Industries",
     gcc: "GCC",
     pricing: "Pricing",

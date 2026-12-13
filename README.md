@@ -18,6 +18,8 @@ Production website for SmartNexera: websites, AI chatbots, AI digital employees,
 
 The site works before Supabase is connected: public pages fall back to the built-in default content in `src/lib/data/`.
 
+- **AI Personal Assistant SaaS:** companies sign up at `/[locale]/ai-assistant`, create a workspace with a 30-day trial, invite employees and give each one a private role-aware AI assistant at `/app`. Platform owner area at `/admin/workspaces`. See [docs/AI_ASSISTANT_SAAS.md](docs/AI_ASSISTANT_SAAS.md).
+
 ## Project structure
 
 ```
