@@ -151,7 +151,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/admin
             </Field>
             <Field label="Trial days" hint="Applies to new workspaces"><input name="trialDays" type="number" min={0} max={90} defaultValue={plan.trialDays} className={inputClass} /></Field>
             <Field label="Payment grace days"><input name="graceDays" type="number" min={0} max={60} defaultValue={plan.graceDays} className={inputClass} /></Field>
-            <Field label="Read-only days after expiry" hint="Retention period to publish before launch"><input name="readOnlyDays" type="number" min={0} max={365} defaultValue={plan.readOnlyDays} className={inputClass} /></Field>
+            <Field label="Read-only days after expiry" hint="How long an expired company stays read-only"><input name="readOnlyDays" type="number" min={0} max={365} defaultValue={plan.readOnlyDays} className={inputClass} /></Field>
             <Field label="Tax note"><input name="taxNote" defaultValue={plan.taxNote ?? ""} maxLength={300} className={inputClass} /></Field>
             <Field label="Fawran account (mobile number)" hint="Shown to customers on their billing page"><input name="paymentAccount" defaultValue={plan.paymentAccount ?? ""} maxLength={60} className={inputClass} /></Field>
             <Field label="Fawran account name"><input name="paymentAccountName" defaultValue={plan.paymentAccountName ?? ""} maxLength={120} className={inputClass} /></Field>
