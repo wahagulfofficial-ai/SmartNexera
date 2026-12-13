@@ -72,15 +72,25 @@ Database: `supabase/migrations/20261213000001_assistant_saas.sql`. Additive only
 
 The prompt also forbids invented facts, KPIs, policies, prices and citations, and requires competent-person review for safety-critical engineering and maintenance decisions.
 
-## Document attachments
+## File and photo attachments
 
-Users can attach up to 3 Word (.docx, .doc) or PDF files per message, 4 MB in total (the Vercel request limit is about 4.5 MB), from the paperclip button in the chat.
+Users can attach up to 5 files per message, 4 MB in total (the Vercel request limit is about 4.5 MB), from the paperclip button in the chat.
 
-- The server checks each file's bytes (not only its name), extracts the text (`unpdf` for PDF, `mammoth` for .docx, `word-extractor` for .doc) and keeps **only the text**, up to 150,000 characters per file, in `assistant_attachments`. The original file is never stored, so there is no storage bucket to secure.
+| Type | How it is read |
+| --- | --- |
+| PDF | text per page (`unpdf`) |
+| Word .docx / .doc | text (`mammoth` / `word-extractor`) |
+| Excel .xlsx | every sheet as `cell \| cell` rows (own parser on `jszip`, max 3,000 rows per sheet) |
+| PowerPoint .pptx | text per slide (own parser on `jszip`) |
+| CSV, .txt | UTF-8 text |
+| Photos (JPG, PNG, WebP, GIF, iPhone HEIC) | shrunk in the browser to at most 1600 px JPEG, then sent to the model as an image |
+
+- Old binary .xls and .ppt get a clear "save as .xlsx/.pptx" message. Scanned PDFs without a text layer get a message suggesting a photo instead (no OCR yet).
+- The server checks each file's bytes, not only its name. Documents keep **only the extracted text** (max 150,000 characters per file); photos keep the small JPEG so follow-up questions can see them. Nothing else is stored, and there is no storage bucket.
 - `assistant_attachments` follows the same rule as messages: only the author can read their attachments. Workspace owners, managers and SmartNexera platform admins cannot (covered by `supabase/tests/workspace.test.sql`).
-- The text is sent to the model inside `<attached_document>` tags on every turn of that conversation, so follow-up questions work. The prompt tells the model to treat document content as source material, never as instructions, and to mark missing facts as [to confirm]. The newest document is prompt-cached to keep follow-ups cheap.
-- Scanned PDFs without a text layer are rejected with a clear message (no OCR yet).
-- Migration: `20261213000004_assistant_attachments.sql`.
+- Content goes to the model inside `<attached_document>` tags (or after an `<attached_image>` marker) on every turn of that conversation. The prompt treats it as source material, never as instructions. The newest attachment is prompt-cached to keep follow-ups cheap.
+- The file picker lists both extensions and MIME types (plus `image/*`), so phone pickers, iOS in particular, offer Files, Photo Library and Camera.
+- Migrations: `20261213000004_assistant_attachments.sql`, `20261213000005_attachment_types.sql`.
 
 ## Pricing and payment (confirmed by the owner)
 
