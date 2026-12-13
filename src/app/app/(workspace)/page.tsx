@@ -54,7 +54,18 @@ export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
         <WorkspaceAssistantChat
           key={c ?? "new"}
-          labels={t}
+          labels={{
+            assistantTitle: t.assistantTitle,
+            newChat: t.newChat,
+            placeholder: t.placeholder,
+            send: t.send,
+            thinking: t.thinking,
+            chatError: t.chatError,
+            chatLimited: t.chatLimited,
+            chatExpired: t.chatExpired,
+            chatNotConfigured: t.chatNotConfigured,
+            privateNote: t.privateNote,
+          }}
           starters={starters}
           initialMessages={(msgs ?? []).map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))}
           conversationId={c}
