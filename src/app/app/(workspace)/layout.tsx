@@ -18,13 +18,24 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   return (
     <div className="lg:flex">
       <aside className="border-b border-white/10 bg-navy-800/60 p-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-e">
-        <Link href="/app" className="mb-4 flex items-center gap-2.5 lg:mb-6">
-          <LogoMark className="h-8 w-8" />
-          <span className="min-w-0">
-            <span className="block truncate font-bold">{workspace.name}</span>
-            <span className="block text-xs text-slate-500">SmartNexera AI Assistant</span>
-          </span>
-        </Link>
+        <div className="mb-4 flex items-center justify-between gap-3 lg:mb-6">
+          <Link href="/app" className="flex min-w-0 items-center gap-2.5">
+            <LogoMark className="h-8 w-8 shrink-0" />
+            <span className="min-w-0">
+              <span className="block truncate font-bold">{workspace.name}</span>
+              <span className="block truncate text-xs text-slate-500">SmartNexera AI Assistant</span>
+            </span>
+          </Link>
+          {/* Phones and tablets: the sidebar footer with Sign out is hidden, so keep it in the header. */}
+          <form action={signOutApp} className="shrink-0 lg:hidden">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:border-white/30 hover:text-white"
+            >
+              <LogOut className="h-4 w-4 rtl:-scale-x-100" /> {t.nav.signOut}
+            </button>
+          </form>
+        </div>
         <div className="min-h-0 lg:flex-1 lg:overflow-y-auto">
           <AppNav labels={t.nav} isAdmin={isAdmin} />
         </div>
