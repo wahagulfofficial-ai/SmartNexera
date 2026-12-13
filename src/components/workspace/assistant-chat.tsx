@@ -2,12 +2,18 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, FileText, Loader2, Lock, Paperclip, Plus, Send, Sparkles, X } from "lucide-react";
+import { Check, Copy, Download, FileText, Loader2, Lock, Paperclip, Plus, Send, Sparkles, X } from "lucide-react";
+import { getBrowserClient } from "@/lib/supabase/browser";
 
-type Msg = { role: "user" | "assistant"; content: string; files?: string[] };
+export type ChatOutput = { id: string; name: string };
+type Msg = { role: "user" | "assistant"; content: string; files?: string[]; outputs?: ChatOutput[] };
 
 const MAX_FILES = 5;
+/** Photos travel with the message, so they share the ~4.5 MB request limit. */
 const MAX_BYTES = 4 * 1024 * 1024;
+/** Documents go straight to the user's private storage folder first. */
+const MAX_DOC_BYTES = 25 * 1024 * 1024;
+const BUCKET = "assistant-files";
 const DOC_EXTS = ["pdf", "doc", "docx", "xls", "xlsx", "csv", "txt", "ppt", "pptx"];
 const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif"];
 // Extensions and MIME types both, so phone file pickers (iOS in particular) do not grey files out.
@@ -28,6 +34,30 @@ const ACCEPT = [
 
 const extOf = (name: string) => name.toLowerCase().split(".").pop() ?? "";
 const isImage = (f: File) => f.type.startsWith("image/") || IMAGE_EXTS.includes(extOf(f.name));
+/** Same rule as the server: ASCII letters, digits, dot, dash and underscore. */
+const storageName = (name: string) =>
+  name.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-120) || "file";
+
+type Stored = { path: string; name: string };
+/** Upload documents to the user's own folder. Returns null if storage is not available. */
+async function uploadDocs(docs: File[]): Promise<Stored[] | null> {
+  if (!docs.length) return [];
+  try {
+    const supabase = getBrowserClient();
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) return null;
+    const out: Stored[] = [];
+    for (const f of docs) {
+      const path = `${data.user.id}/uploads/${crypto.randomUUID()}/${storageName(f.name)}`;
+      const { error } = await supabase.storage.from(BUCKET).upload(path, f, { contentType: f.type || "application/octet-stream", upsert: false });
+      if (error) return null;
+      out.push({ path, name: f.name });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Photos from phones are large (and HEIC on iPhone). Draw them onto a canvas
@@ -80,6 +110,9 @@ export type ChatLabels = {
   removeFile: string;
   copy: string;
   copied: string;
+  download: string;
+  /** Shown while a message with files is being worked on. */
+  workingOnFiles: string;
   /** Use {name} for the file name. */
   fileErrors: { too_large: string; unsupported: string; old_format: string; empty: string; unreadable: string; too_many: string };
 };
@@ -116,6 +149,7 @@ export function WorkspaceAssistantChat({
   const [error, setError] = useState<string | null>(disabled ? labels.chatExpired : null);
   const [files, setFiles] = useState<File[]>([]);
   const [preparing, setPreparing] = useState(false);
+  const [withFiles, setWithFiles] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -142,8 +176,13 @@ export function WorkspaceAssistantChat({
           return setError(fileError("unsupported", original.name));
         }
         if (next.length >= MAX_FILES) return setError(fileError("too_many"));
-        // Vercel accepts request bodies up to ~4.5 MB, so the limit is for all files together.
-        if (f.size + next.reduce((n, x) => n + x.size, 0) > MAX_BYTES) return setError(fileError("too_large", original.name));
+        if (isImage(f)) {
+          // Photos share the request body limit (~4.5 MB on Vercel).
+          const images = next.filter(isImage).reduce((n, x) => n + x.size, 0);
+          if (f.size + images > MAX_BYTES) return setError(fileError("too_large", original.name));
+        } else if (f.size > MAX_DOC_BYTES) {
+          return setError(fileError("too_large", original.name));
+        }
         if (!next.some((x) => x.name === f.name && x.size === f.size)) next.push(f);
       }
     } finally {
@@ -175,13 +214,31 @@ export function WorkspaceAssistantChat({
     setFiles([]);
     setMessages((m) => [...m, { role: "user", content: message, files: attached.map((f) => f.name) }]);
     setLoading(true);
+    setWithFiles(attached.length > 0 || messages.some((m) => (m.files?.length ?? 0) > 0 || (m.outputs?.length ?? 0) > 0));
     try {
       let res: Response;
       if (attached.length) {
+        const images = attached.filter(isImage);
+        const docs = attached.filter((f) => !isImage(f));
+        let stored = await uploadDocs(docs);
+        let inline = images;
+        if (stored === null) {
+          // Storage not reachable: small documents can still travel with the message.
+          if (attached.reduce((n, f) => n + f.size, 0) > MAX_BYTES) {
+            setMessages((m) => m.slice(0, -1));
+            setInput(message);
+            setFiles(attached);
+            setError(fileError("too_large", docs.find((d) => d.size > 0)?.name ?? ""));
+            return;
+          }
+          stored = [];
+          inline = attached;
+        }
         const form = new FormData();
         if (conversationId) form.set("conversationId", conversationId);
         form.set("message", message);
-        for (const f of attached) form.append("files", f);
+        form.set("stored", JSON.stringify(stored));
+        for (const f of inline) form.append("files", f);
         res = await fetch("/api/workspace/assistant", { method: "POST", body: form });
       } else {
         res = await fetch("/api/workspace/assistant", {
@@ -201,6 +258,7 @@ export function WorkspaceAssistantChat({
           // Nothing was saved: take the message back so the user can fix the file and resend.
           setMessages((m) => m.slice(0, -1));
           setInput(message);
+          setFiles(attached);
           setError(fileError(code as keyof ChatLabels["fileErrors"], data.fileName ?? ""));
           return;
         }
@@ -214,7 +272,10 @@ export function WorkspaceAssistantChat({
         );
         return;
       }
-      setMessages((m) => [...m, { role: "assistant", content: data.reply }]);
+      const outputs: ChatOutput[] = Array.isArray(data.files)
+        ? data.files.filter((f: unknown): f is ChatOutput => !!f && typeof (f as ChatOutput).id === "string" && typeof (f as ChatOutput).name === "string")
+        : [];
+      setMessages((m) => [...m, { role: "assistant", content: data.reply, outputs }]);
       if (data.tasksChanged) router.refresh();
     } catch {
       setError(labels.chatError);
@@ -287,6 +348,22 @@ export function WorkspaceAssistantChat({
                 </ul>
               )}
               <Rich text={m.content} />
+              {m.outputs && m.outputs.length > 0 && (
+                <ul className="mt-3 flex flex-col gap-1.5">
+                  {m.outputs.map((o) => (
+                    <li key={o.id}>
+                      <a
+                        href={`/api/workspace/files/${o.id}`}
+                        className="inline-flex max-w-full items-center gap-2 rounded-lg border border-cyan/30 bg-cyan/10 px-3 py-2 text-xs font-medium text-cyan hover:bg-cyan/20"
+                      >
+                        <Download className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{o.name}</span>
+                        <span className="sr-only">{labels.download}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {m.role === "assistant" && (
                 <button
                   type="button"
@@ -302,7 +379,7 @@ export function WorkspaceAssistantChat({
         ))}
         {loading && (
           <p className="flex items-center gap-2 text-sm text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin" /> {labels.thinking}
+            <Loader2 className="h-4 w-4 animate-spin" /> {withFiles ? labels.workingOnFiles : labels.thinking}
           </p>
         )}
         {error && <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200" role="alert">{error}</p>}
