@@ -314,5 +314,33 @@ do $$ begin
   assert (select monitoring_approved_at from public.seo_website_settings where website_id = pg_temp.id('siteA1')) > now() - interval '1 minute', 'approval time is now';
 end $$;
 
+-- 9. Super Admin: platform management without tenant data -----------------------
+select pg_temp.as_service();
+insert into auth.users (id, email) values ('59000000-0000-0000-0000-00000000000a', 'platform-admin@smartnexera.test');
+insert into public.admin_users (user_id) values ('59000000-0000-0000-0000-00000000000a');
+select pg_temp.as_user('59000000-0000-0000-0000-00000000000a');
+do $$ begin
+  assert (select count(*) from public.seo_organizations) >= 2, 'super admin lists organizations';
+  assert (select count(*) from public.seo_keywords) = 0, 'super admin reads no tenant SEO data';
+  assert (select count(*) from public.seo_chat_messages) = 0, 'super admin reads no chats';
+end $$;
+select public.seo_admin_set_org_status(pg_temp.id('orgB'), 'suspended', 'unpaid');
+select pg_temp.as_user('52000000-0000-0000-0000-00000000000a');
+do $$ begin
+  assert public.seo_org_role(pg_temp.id('orgB')) is null, 'suspended organization: no role';
+  assert (select count(*) from public.seo_websites) = 0, 'suspended organization: no websites';
+  begin perform public.seo_admin_set_org_status(pg_temp.id('orgB'), 'active'); assert false, 'owner cannot reactivate';
+  exception when others then assert sqlerrm like '%forbidden%', sqlerrm; end;
+end $$;
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000a');
+update public.seo_organizations set status = 'suspended' where id = pg_temp.id('orgA');
+do $$ begin
+  assert (select status from public.seo_organizations where id = pg_temp.id('orgA')) = 'active', 'owners cannot change the organization status';
+end $$;
+select pg_temp.as_user('59000000-0000-0000-0000-00000000000a');
+select public.seo_admin_set_org_status(pg_temp.id('orgB'), 'active');
+select pg_temp.as_user('52000000-0000-0000-0000-00000000000a');
+do $$ begin assert public.seo_org_role(pg_temp.id('orgB')) = 'owner', 'reactivated'; end $$;
+
 select pg_temp.as_service();
 \echo 'seo.test.sql: all assertions passed'

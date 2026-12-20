@@ -175,9 +175,11 @@ async function technicalCheck(db: Db, site: Site) {
 export async function runAutomationForSite(siteId: string, now: Date, budgetMs: number) {
   const db = getServiceClient();
   if (!db) throw new Error("not_configured");
-  const { data: site } = await db.from("seo_websites").select("id, org_id, name, url, verified_at, status").eq("id", siteId).single();
+  const { data: site } = await db.from("seo_websites").select("id, org_id, name, url, verified_at, status, seo_organizations!inner(status)").eq("id", siteId).single();
   const { data: s } = await db.from("seo_website_settings").select("*").eq("website_id", siteId).single();
   if (!site || !s || !s.monitoring_approved_at) return; // onboarding step 11: only approved monitoring runs
+  const org = site.seo_organizations as unknown as { status: string } | { status: string }[] | null;
+  if ((Array.isArray(org) ? org[0]?.status : org?.status) !== "active") return; // §16: a suspended organization is not monitored
   const due = dueSchedules(now, s);
   const deadline = Date.now() + budgetMs;
   const left = () => deadline - Date.now();
@@ -353,7 +355,7 @@ export async function runAutomation(now = new Date(), budgetMs = 270_000) {
   if (!db) throw new Error("not_configured");
   const start = Date.now();
   const today = now.toISOString().slice(0, 10);
-  const { data: sites } = await db.from("seo_websites").select("id, seo_website_settings!inner(monitoring_approved_at)").eq("status", "active").not("seo_website_settings.monitoring_approved_at", "is", null);
+  const { data: sites } = await db.from("seo_websites").select("id, seo_website_settings!inner(monitoring_approved_at), seo_organizations!inner(status)").eq("status", "active").eq("seo_organizations.status", "active").not("seo_website_settings.monitoring_approved_at", "is", null);
   const { data: ran } = await db.from("seo_automation_runs").select("website_id, started_at").gte("started_at", `${today}T00:00:00Z`).neq("schedule", "manual");
   const done = new Set((ran ?? []).map((r) => r.website_id));
   const todo = (sites ?? []).map((s) => s.id).filter((id) => !done.has(id));

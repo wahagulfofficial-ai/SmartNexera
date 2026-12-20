@@ -26,6 +26,9 @@ create table if not exists public.seo_organizations (
   name text not null check (char_length(name) between 2 and 120),
   -- When on, every member must sign in with a second factor (aal2) to reach any data.
   require_mfa boolean not null default false,
+  -- Set only by the Super Admin (platform admin); a suspended organization has no data access or automation.
+  status text not null default 'active' check (status in ('active', 'suspended')),
+  status_reason text,
   created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -643,10 +646,15 @@ returns boolean language sql stable security definer set search_path = public, a
           and not coalesce((select o.require_mfa from public.seo_organizations o where o.id = org), false));
 $$;
 
+create or replace function public.seo_org_active(org uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select o.status = 'active' from public.seo_organizations o where o.id = org), false);
+$$;
+
 create or replace function public.seo_org_role(org uuid)
 returns text language sql stable security definer set search_path = public as $$
   select role from public.seo_members
-  where org_id = org and user_id = auth.uid() and status = 'active' and public.seo_mfa_ok(org);
+  where org_id = org and user_id = auth.uid() and status = 'active' and public.seo_mfa_ok(org) and public.seo_org_active(org);
 $$;
 
 -- The caller's role on one website: owners see every website of their
@@ -656,7 +664,7 @@ returns text language sql stable security definer set search_path = public as $$
   select m.role
   from public.seo_websites w
   join public.seo_members m on m.org_id = w.org_id and m.user_id = auth.uid() and m.status = 'active'
-  where w.id = site and public.seo_mfa_ok(w.org_id)
+  where w.id = site and public.seo_mfa_ok(w.org_id) and public.seo_org_active(w.org_id)
     and (m.role = 'owner'
          or exists (select 1 from public.seo_website_access a where a.website_id = w.id and a.member_id = m.id));
 $$;
@@ -679,6 +687,8 @@ $$;
 revoke all on function public.seo_org_role(uuid) from public;
 revoke all on function public.seo_org_role_raw(uuid) from public;
 revoke all on function public.seo_mfa_ok(uuid) from public;
+revoke all on function public.seo_org_active(uuid) from public;
+grant execute on function public.seo_org_active(uuid) to authenticated, service_role;
 grant execute on function public.seo_org_role_raw(uuid) to authenticated, service_role;
 grant execute on function public.seo_mfa_ok(uuid) to authenticated, service_role;
 revoke all on function public.seo_site_role(uuid) from public;
@@ -812,6 +822,34 @@ begin
     execute format('create trigger %I before insert or update of website_id, org_id on public.%I for each row execute function public.seo_child_org()', t || '_org', t);
   end loop;
 end $$;
+
+-- Organization status belongs to the Super Admin: owners cannot change it.
+create or replace function public.seo_org_status_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not coalesce(public.is_admin(), false) then
+    new.status := old.status;
+    new.status_reason := old.status_reason;
+  end if;
+  return new;
+end $$;
+drop trigger if exists seo_org_status on public.seo_organizations;
+create trigger seo_org_status before update on public.seo_organizations
+  for each row execute function public.seo_org_status_guard();
+
+-- Super Admin: suspend or reactivate an organization (recorded in the activity log).
+create or replace function public.seo_admin_set_org_status(p_org uuid, p_status text, p_reason text default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'forbidden'; end if;
+  if p_status not in ('active', 'suspended') then raise exception 'invalid_status'; end if;
+  update public.seo_organizations set status = p_status, status_reason = nullif(trim(coalesce(p_reason, '')), '') where id = p_org;
+  if not found then raise exception 'not_found'; end if;
+  insert into public.seo_activity_log (org_id, actor_id, action, record_id, detail)
+  values (p_org, auth.uid(), 'seo_organizations.' || p_status, p_org::text, jsonb_build_object('reason', p_reason, 'by', 'super_admin'));
+end $$;
+revoke all on function public.seo_admin_set_org_status(uuid, text, text) from public;
+grant execute on function public.seo_admin_set_org_status(uuid, text, text) to authenticated;
 
 -- Monitoring approval is always recorded with the person who gave it.
 create or replace function public.seo_settings_monitoring_guard()

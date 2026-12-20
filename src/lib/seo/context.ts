@@ -8,7 +8,7 @@ import type { SeoRole } from "./types";
 
 export const ORG_COOKIE = "seo_org";
 
-export type Org = { id: string; name: string; role: SeoRole; require_mfa: boolean };
+export type Org = { id: string; name: string; role: SeoRole; require_mfa: boolean; status: "active" | "suspended" };
 export type SiteSummary = { id: string; name: string; url: string; verified_at: string | null; status: string };
 
 /** Signed-in user, or the sign-in page (shared with the rest of SmartNexera). */
@@ -36,18 +36,20 @@ export const requireOrg = cache(async () => {
   if (aal.next === "aal2" && aal.current !== "aal2") redirect("/seo/mfa");
   const { data: mem } = await supabase
     .from("seo_members")
-    .select("role, seo_organizations(id, name, require_mfa)")
+    .select("role, seo_organizations(id, name, require_mfa, status)")
     .eq("user_id", user.id)
     .eq("status", "active");
   const orgs: Org[] = (mem ?? [])
     .map((m) => {
-      const o = m.seo_organizations as unknown as { id: string; name: string; require_mfa: boolean } | null;
-      return o ? { id: o.id, name: o.name, role: m.role as SeoRole, require_mfa: Boolean(o.require_mfa) } : null;
+      const o = m.seo_organizations as unknown as { id: string; name: string; require_mfa: boolean; status: Org["status"] } | null;
+      return o ? { id: o.id, name: o.name, role: m.role as SeoRole, require_mfa: Boolean(o.require_mfa), status: o.status ?? "active" } : null;
     })
     .filter((o): o is Org => Boolean(o));
   if (!orgs.length) redirect("/seo/onboarding");
   const wanted = (await cookies()).get(ORG_COOKIE)?.value;
-  const org = orgs.find((o) => o.id === wanted) ?? orgs[0];
+  const org = orgs.find((o) => o.id === wanted && o.status === "active") ?? orgs.find((o) => o.status === "active");
+  // §16: a suspended organization is closed to all of its members (the database enforces this too).
+  if (!org) redirect("/seo/suspended");
   if (org.require_mfa && aal.current !== "aal2") redirect("/seo/mfa?required=1");
   const { data: sites } = await supabase.from("seo_websites").select("id, name, url, verified_at, status").eq("org_id", org.id).order("name");
   return { supabase, user, orgs, org, sites: (sites ?? []) as SiteSummary[] };

@@ -178,6 +178,13 @@ Permission matrix (database-enforced):
 | Reports | all | all | all | all | shared only | |
 | Team and website access, delete website | ✓ | | | | | |
 | Tokens and secrets | server only | | | | | |
+| Suspend or reactivate an organization (`/admin/seo-platform`) | | | | | | ✓ |
+| SEO data, chats, reports of any tenant | own org | assigned | assigned | assigned | shared only | none |
+
+- **Super Admin** is a SmartNexera platform admin (`is_admin()`: owner or admin in the main dashboard). They see each organization's name, size and status and can suspend or reactivate it through `seo_admin_set_org_status` (recorded in the activity log). They cannot read any website, keyword, chat, report or credential. Only that function can change an organization's status (guard trigger).
+- A **suspended** organization is closed to all its members at the database level (`seo_org_active` inside `seo_org_role` / `seo_site_role`), its members see a "suspended" page, and automation skips its websites. Nothing is deleted; reactivating restores access.
+- **Content editors** create and edit drafts and approval requests, but they cannot see security alerts, provider keys or Google tokens.
+- **Read-only clients** see only the reports a manager has marked "Approve for client view".
 
 ---
 

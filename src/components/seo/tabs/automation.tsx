@@ -101,7 +101,7 @@ export async function ReportsTab({ ctx }: TabProps) {
               <Td className="text-xs">{r.period_start} → {r.period_end}</Td>
               <Td className="text-xs">{fmtDateTime(r.generated_at)}</Td>
               <Td><a href={`/api/seo/reports/${r.id}?format=pdf`} className="me-3 text-cyan hover:underline">PDF</a><a href={`/api/seo/reports/${r.id}?format=xlsx`} className="text-cyan hover:underline">Excel</a></Td>
-              {can.manage && <Td><form action={shareReport}><input type="hidden" name="website" value={site.id} /><input type="hidden" name="report" value={r.id} /><input type="hidden" name="share" value={r.shared_with_client ? "0" : "1"} /><button className="rounded border border-white/15 px-2 py-1 text-xs">{r.shared_with_client ? "Shared · unshare" : "Share with clients"}</button></form></Td>}
+              {can.manage && <Td><form action={shareReport}><input type="hidden" name="website" value={site.id} /><input type="hidden" name="report" value={r.id} /><input type="hidden" name="share" value={r.shared_with_client ? "0" : "1"} /><button className="rounded border border-white/15 px-2 py-1 text-xs">{r.shared_with_client ? "Approved for clients · withdraw" : "Approve for client view"}</button></form></Td>}
             </tr>
           ))}
         </Table>
