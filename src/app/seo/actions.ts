@@ -392,6 +392,56 @@ export async function saveCompetitorDomains(fd: FormData) {
   back(`/seo/w/${id}/backlinks`, { saved: "1" });
 }
 
+/* ------------------------------ Local SEO ------------------------------ */
+
+export async function saveLocation(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/local`;
+  const locId = str(fd, "location");
+  if (fd.get("delete")) {
+    await supabase.from("seo_locations").delete().eq("id", locId).eq("website_id", id);
+    back(path, { deleted: "1" });
+  }
+  const name = str(fd, "name").slice(0, 200);
+  if (!name) back(path, { error: "Give the location a name." });
+  const url = (k: string, httpsOnly = false) => { const v = str(fd, k); return v && (httpsOnly ? /^https:\/\/\S+$/ : /^(https?:\/\/\S+|\/\S*)$/).test(v) ? v.slice(0, 1000) : null; };
+  const values = {
+    name, address: str(fd, "address").slice(0, 500) || null, city: str(fd, "city").slice(0, 120) || null, region: str(fd, "region").slice(0, 120) || null,
+    country: str(fd, "country").slice(0, 80) || null, phone: str(fd, "phone").slice(0, 60) || null, service_areas: list(fd, "service_areas").slice(0, 50),
+    landing_page_url: url("landing_page_url"), gbp_url: url("gbp_url", true),
+  };
+  const { error } = locId
+    ? await supabase.from("seo_locations").update(values).eq("id", locId).eq("website_id", id)
+    : await supabase.from("seo_locations").insert({ ...values, website_id: id, org_id: str(fd, "org") });
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+export async function saveCitation(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/local`;
+  const citId = str(fd, "citation");
+  if (fd.get("delete")) {
+    await supabase.from("seo_citations").delete().eq("id", citId).eq("website_id", id);
+    back(path, { deleted: "1" });
+  }
+  const directory = str(fd, "directory").slice(0, 200);
+  if (!directory) back(path, { error: "Enter the directory name." });
+  const listing = str(fd, "listing_url");
+  const values = {
+    directory, listing_url: /^https?:\/\/\S+$/.test(listing) ? listing.slice(0, 1000) : null, location_id: uuid.safeParse(str(fd, "location_id")).success ? str(fd, "location_id") : null,
+    listed_name: str(fd, "listed_name").slice(0, 200) || null, listed_address: str(fd, "listed_address").slice(0, 500) || null, listed_phone: str(fd, "listed_phone").slice(0, 60) || null,
+    status: ["listed", "not_listed", "planned"].includes(str(fd, "status")) ? str(fd, "status") : "listed", checked_at: new Date().toISOString().slice(0, 10),
+  };
+  const { error } = citId
+    ? await supabase.from("seo_citations").update(values).eq("id", citId).eq("website_id", id)
+    : await supabase.from("seo_citations").insert({ ...values, website_id: id, org_id: str(fd, "org") });
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
 /* ------------------------------- Content ------------------------------- */
 
 const CONTENT_TYPES = ["service_page", "product_description", "blog_article", "industry_guide", "landing_page", "location_page", "faq", "comparison", "educational", "other"];

@@ -30,7 +30,31 @@ export type PageData = {
   inlineScripts: string[];
   mixedContent: string[];
   phones: string[]; // digits of tel: links
+  localBusiness: LocalSchema[]; // LocalBusiness-type JSON-LD entities (name, phone, address)
 };
+
+export type LocalSchema = { type: string; name: string | null; telephone: string | null; street: string | null; locality: string | null; country: string | null };
+
+const LOCAL_RE = /LocalBusiness|Store|Restaurant|Dentist|Hotel|Clinic|AutoRepair|ProfessionalService|LegalService|Attorney|Physician|MedicalBusiness|FoodEstablishment|HomeAndConstructionBusiness|RealEstateAgent|LodgingBusiness|BeautySalon|HealthAndBeautyBusiness|FinancialService|TravelAgency/i;
+
+function localEntities(value: unknown, out: LocalSchema[]) {
+  if (Array.isArray(value)) value.forEach((v) => localEntities(v, out));
+  else if (value && typeof value === "object") {
+    const o = value as Record<string, unknown>;
+    const types = (Array.isArray(o["@type"]) ? o["@type"] : [o["@type"]]).filter((t): t is string => typeof t === "string");
+    const local = types.find((t) => LOCAL_RE.test(t));
+    if (local) {
+      const a = (Array.isArray(o.address) ? o.address[0] : o.address) as Record<string, unknown> | string | undefined;
+      const s = (v: unknown) => (typeof v === "string" ? v.trim() : v && typeof v === "object" && typeof (v as { name?: unknown }).name === "string" ? ((v as { name: string }).name).trim() : null);
+      out.push({
+        type: local, name: s(o.name), telephone: s(o.telephone),
+        street: typeof a === "string" ? a : s(a?.streetAddress), locality: typeof a === "string" ? null : s(a?.addressLocality), country: typeof a === "string" ? null : s(a?.addressCountry),
+      });
+    }
+    if (o["@graph"]) localEntities(o["@graph"], out);
+    for (const k of ["department", "subOrganization", "location"]) if (o[k]) localEntities(o[k], out);
+  }
+}
 
 const text = (el: HTMLElement | null) => (el ? el.text.replace(/\s+/g, " ").trim() : "");
 
@@ -69,10 +93,13 @@ export function extractPage(html: string, pageUrl: string): PageData {
   }
 
   const jsonLdTypes: string[] = [];
+  const localBusiness: LocalSchema[] = [];
   let jsonLdErrors = 0;
   for (const s of root.querySelectorAll('script[type="application/ld+json"]')) {
     try {
-      jsonLdTypesOf(JSON.parse(s.textContent), jsonLdTypes);
+      const parsed = JSON.parse(s.textContent);
+      jsonLdTypesOf(parsed, jsonLdTypes);
+      localEntities(parsed, localBusiness);
     } catch {
       jsonLdErrors++;
     }
@@ -145,6 +172,7 @@ export function extractPage(html: string, pageUrl: string): PageData {
     scripts,
     inlineScripts,
     mixedContent,
+    localBusiness: localBusiness.slice(0, 20),
     phones: root.querySelectorAll('a[href^="tel:" i]').map((a) => (a.getAttribute("href") ?? "").replace(/\D/g, "")).filter(Boolean),
   };
 }

@@ -24,6 +24,7 @@ export type WebsiteRow = {
   id: string;
   org_id: string;
   name: string;
+  business_name: string | null;
   url: string;
   verified_at: string | null;
   verification_token: string;
@@ -116,8 +117,11 @@ export async function runSeoAudit(id: string, trigger: "manual" | "onboarding" |
   try {
     const crawl = await crawlSite(w.url, { maxPages: settings?.crawl_max_pages ?? 50, delayMs: settings?.crawl_delay_ms ?? 500, deadline: Date.now() + deadlineMs });
     const { data: mapped } = await client.from("seo_keywords").select("keyword, target_url").eq("website_id", id).not("target_url", "is", null).limit(300);
+    const { data: locations } = await client.from("seo_locations").select("name, city, phone, landing_page_url").eq("website_id", id).limit(100);
     const issues = analyzeCrawl(crawl, {
       keywords: mapped ?? [],
+      locations: locations ?? [],
+      businessName: w.business_name ?? null,
       url: w.url,
       isLocalBusiness: w.is_local_business,
       contactPhone: w.contact_phone,

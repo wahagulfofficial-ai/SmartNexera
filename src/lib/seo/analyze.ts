@@ -1,6 +1,7 @@
 import type { CrawlResult, CrawledPage } from "./crawler";
 import { blocksEverything } from "./robots";
 import type { Agent, Issue, Priority } from "./types";
+import { samePhone, sameText } from "./local";
 
 export type SiteProfile = {
   url: string;
@@ -10,6 +11,9 @@ export type SiteProfile = {
   secondaryLanguages: string[];
   /** Keywords mapped to a page (target URL), for keyword placement checks. */
   keywords?: { keyword: string; target_url: string | null }[];
+  /** Registered business locations (Local SEO). */
+  locations?: { name: string; city: string | null; phone: string | null; landing_page_url: string | null }[];
+  businessName?: string | null;
 };
 
 const TITLE_MAX = 60;
@@ -340,6 +344,38 @@ export function analyzeCrawl(crawl: CrawlResult, site: SiteProfile): Issue[] {
         add(issues, "local", "nap_phone_missing", "Business phone not found on the website", "medium", [home.url],
           `The registered phone number (ending ${tail.slice(-4)}) was not found on crawled pages.`, "Show the same name, address and phone (NAP) on the website, Google Business Profile and directories.");
       }
+    }
+    // NAP in structured data must match the registered details.
+    const knownPhones = [site.contactPhone, ...(site.locations ?? []).map((l) => l.phone)].filter((p): p is string => Boolean(p));
+    const schemaMismatch = ok.filter((p) => p.data!.localBusiness.some((e) => (e.telephone && knownPhones.length && !knownPhones.some((k) => samePhone(k, e.telephone))) || (e.name && site.businessName && !sameText(site.businessName, e.name) && !(site.locations ?? []).some((l) => sameText(l.name, e.name)))));
+    add(issues, "local", "nap_schema_mismatch", "Structured data NAP differs from your business details", "high", schemaMismatch.map((p) => p.url),
+      schemaMismatch.slice(0, 2).map((p) => p.data!.localBusiness.map((e) => `${p.url}: ${e.name ?? "?"} · ${e.telephone ?? "no phone"}`).join("; ")).join(" | "),
+      "Make the name and phone in LocalBusiness JSON-LD identical to the website, Google Business Profile and directories.");
+    const sitePhones = [...new Set(ok.flatMap((p) => p.data!.phones))].filter((ph) => ph.length >= 7);
+    const unknown = knownPhones.length ? sitePhones.filter((ph) => !knownPhones.some((k) => samePhone(k, ph))) : [];
+    if (unknown.length) {
+      add(issues, "local", "nap_phone_inconsistent", "Phone numbers on the website that are not in your business details", "low", ok.filter((p) => p.data!.phones.some((ph) => unknown.includes(ph))).map((p) => p.url),
+        `Numbers ending ${unknown.slice(0, 3).map((u) => u.slice(-4)).join(", ")} are linked but not registered for this website or its locations.`,
+        "Use one main number per location everywhere, or add the extra locations in Local SEO so they are checked.");
+    }
+    // A landing page for every location
+    const pathOf = (u: string) => { try { return new URL(u, site.url).pathname.replace(/\/$/, "") || "/"; } catch { return ""; } };
+    const crawled = new Map(crawl.pages.map((p) => [pathOf(p.finalUrl), p]));
+    for (const loc of site.locations ?? []) {
+      if (!loc.landing_page_url) {
+        add(issues, "local", `location_page_missing:${loc.name}`, `No landing page set for ${loc.name}`, "medium", [site.url],
+          `The location "${loc.name}"${loc.city ? ` (${loc.city})` : ""} has no landing page URL.`, "Create a genuinely useful page for this location (address, map, hours, local team, services offered there), or link the existing page in Local SEO. Avoid near-duplicate city pages.");
+        continue;
+      }
+      const pg = crawled.get(pathOf(loc.landing_page_url));
+      if (!pg) continue; // not crawled within the page limit
+      const where = `${pg.data?.title ?? ""} ${pg.data?.h1.join(" ") ?? ""}`.toLowerCase();
+      const problems = [
+        pg.status !== 200 ? `returns ${pg.status || pg.error}` : null,
+        pg.status === 200 && loc.city && !where.includes(loc.city.toLowerCase()) ? `does not mention ${loc.city} in its title or H1` : null,
+        pg.status === 200 && loc.phone && !pg.data?.phones.some((ph) => samePhone(ph, loc.phone)) && !pg.data?.localBusiness.some((e) => samePhone(e.telephone, loc.phone)) ? "does not show the location's phone" : null,
+      ].filter(Boolean);
+      if (problems.length) add(issues, "local", `location_page:${loc.name}`, `Location page for ${loc.name} needs work`, pg.status !== 200 ? "high" : "medium", [pg.url], `${pg.url} ${problems.join(", ")}.`, "Show the city, the location's NAP, opening hours and a map on its page, with LocalBusiness JSON-LD for that location.");
     }
   }
 

@@ -334,6 +334,41 @@ create table if not exists public.seo_link_opportunities (
 );
 create index if not exists seo_link_opps_site_idx on public.seo_link_opportunities(website_id);
 
+-- Business locations per website (multiple countries, cities and service areas).
+create table if not exists public.seo_locations (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.seo_organizations(id) on delete cascade,
+  website_id uuid not null references public.seo_websites(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 200),
+  address text,
+  city text,
+  region text,
+  country text,
+  phone text,
+  service_areas text[] not null default '{}',
+  landing_page_url text,
+  gbp_url text check (gbp_url is null or gbp_url ~ '^https://'),
+  created_at timestamptz not null default now()
+);
+create index if not exists seo_locations_site_idx on public.seo_locations(website_id);
+
+-- Directory listings (citations) as entered by the team, checked against the location's NAP.
+create table if not exists public.seo_citations (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.seo_organizations(id) on delete cascade,
+  website_id uuid not null references public.seo_websites(id) on delete cascade,
+  location_id uuid references public.seo_locations(id) on delete cascade,
+  directory text not null check (char_length(directory) between 1 and 200),
+  listing_url text,
+  listed_name text,
+  listed_address text,
+  listed_phone text,
+  status text not null default 'listed' check (status in ('listed', 'not_listed', 'planned')),
+  checked_at date,
+  created_at timestamptz not null default now()
+);
+create index if not exists seo_citations_site_idx on public.seo_citations(website_id);
+
 /* ------------------------------------------------------------------ */
 /* Google data snapshots                                              */
 /* ------------------------------------------------------------------ */
@@ -605,7 +640,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['seo_websites', 'seo_website_settings', 'seo_website_access', 'seo_members', 'seo_keywords',
-                           'seo_competitors', 'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_approvals', 'seo_integrations',
+                           'seo_competitors', 'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_approvals', 'seo_integrations',
                            'seo_reports', 'seo_security_alerts']
   loop
     execute format('drop trigger if exists %I on public.%I', t || '_log', t);
@@ -683,7 +718,7 @@ declare t text;
 begin
   foreach t in array array['seo_website_settings', 'seo_website_access', 'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages',
                            'seo_issues', 'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors',
-                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
+                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_chat_messages']
   loop
@@ -836,7 +871,7 @@ begin
   foreach t in array array['seo_organizations', 'seo_members', 'seo_websites', 'seo_website_access', 'seo_website_settings',
                            'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages', 'seo_issues',
                            'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors',
-                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
+                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_notifications', 'seo_chat_messages', 'seo_activity_log']
   loop
@@ -883,7 +918,7 @@ declare t text;
 begin
   foreach t in array array['seo_integrations', 'seo_audits', 'seo_pages', 'seo_issues', 'seo_performance_snapshots',
                            'seo_keyword_rankings', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_automation_runs',
-                           'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities']
+                           'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
   loop
     execute format('create policy "view %s" on public.%I for select to authenticated using (public.seo_can(website_id, ''view''))', t, t);
   end loop;
@@ -896,7 +931,7 @@ create policy "analyst updates issue status" on public.seo_issues for update to 
 do $$
 declare t text;
 begin
-  foreach t in array array['seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities']
+  foreach t in array array['seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
   loop
     execute format('create policy "analyst insert %s" on public.%I for insert to authenticated with check (public.seo_can(website_id, ''analyst''))', t, t);
     execute format('create policy "analyst update %s" on public.%I for update to authenticated using (public.seo_can(website_id, ''analyst'')) with check (public.seo_can(website_id, ''analyst''))', t, t);
