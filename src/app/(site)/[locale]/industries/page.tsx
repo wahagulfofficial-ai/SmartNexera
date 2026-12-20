@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site";
+import { BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { notFound } from "next/navigation";
 import { PageHero } from "@/components/sections/page-hero";
 import { Cta } from "@/components/sections/cta";
@@ -15,7 +17,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/industri
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const t = getDictionary(locale).industriesPage;
-  return pageMetadata({ locale, path: "/industries", title: t.title, description: t.description });
+  return pageMetadata({ locale, path: "/industries", title: t.metaTitle, description: t.description });
 }
 
 export default async function IndustriesPage({ params }: PageProps<"/[locale]/industries">) {
@@ -25,6 +27,12 @@ export default async function IndustriesPage({ params }: PageProps<"/[locale]/in
   const settings = await getSettings();
   return (
     <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: dict.nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: dict.nav.industries, url: `${siteConfig.url}/${locale}/industries` },
+        ]}
+      />
       <PageHero eyebrow={dict.sections.industriesEyebrow} title={dict.industriesPage.title} text={dict.industriesPage.description} />
       <section className="py-16">
         <Container className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

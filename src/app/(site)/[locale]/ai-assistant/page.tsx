@@ -8,8 +8,9 @@ import type { LucideIcon } from "lucide-react";
 import { PageHero } from "@/components/sections/page-hero";
 import { Container } from "@/components/ui/container";
 import { buttonClass } from "@/components/ui/button";
-import { JsonLd } from "@/components/seo/json-ld";
+import { BreadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
 import { isLocale } from "@/lib/i18n/config";
+import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { pageMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { getWorkspaceDictionary } from "@/lib/workspace/i18n";
@@ -72,6 +73,12 @@ export default async function AiAssistantPage({ params }: PageProps<"/[locale]/a
 
   return (
     <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: getDictionary(locale).nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: getDictionary(locale).nav.assistant, url: `${siteConfig.url}/${locale}/ai-assistant` },
+        ]}
+      />
       <JsonLd data={faqJsonLd} />
       <JsonLd data={productJsonLd} />
       <PageHero eyebrow={t.eyebrow} title={t.title} text={t.subtitle}>

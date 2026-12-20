@@ -51,7 +51,7 @@ export function pageMetadata({
     url: ogImageUrl(locale, path ? title : undefined),
     width: 1200,
     height: 630,
-    alt: `${siteConfig.name}: ${title}`,
+    alt: title.includes(siteConfig.name) ? title : `${siteConfig.name}: ${title}`,
   };
   return {
     title: absoluteTitle ? { absolute: title, template: `%s | ${siteConfig.name}` } : title,

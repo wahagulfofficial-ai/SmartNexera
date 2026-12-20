@@ -128,6 +128,8 @@ export const ar: Dictionary = {
   ],
   servicesPage: {
     title: "خدماتنا",
+    metaTitle: "خدمات الذكاء الاصطناعي والمواقع في قطر",
+    serviceTitleSuffix: "في قطر ودول الخليج",
     description: "مواقع إلكترونية وروبوتات محادثة وموظفون رقميون ووكلاء ذكاء اصطناعي وأتمتة أعمال مصممة حول عملك.",
     benefits: "الفوائد",
     features: "المزايا",
@@ -138,6 +140,7 @@ export const ar: Dictionary = {
   },
   agentsPage: {
     title: "كتالوج وكلاء الذكاء الاصطناعي",
+    metaTitle: "وكلاء ذكاء اصطناعي للشركات في قطر والخليج",
     description: "20 وكيلاً جاهزاً للإعداد لخدمة العملاء والمبيعات والعمليات وغيرها.",
     searchPlaceholder: "ابحث عن وكيل...",
     noResults: "لا يوجد وكلاء مطابقون لبحثك.",
@@ -146,6 +149,7 @@ export const ar: Dictionary = {
   },
   aboutPage: {
     title: "عن SmartNexera",
+    metaTitle: "من نحن: شركة ذكاء اصطناعي ومواقع في الدوحة",
     description: "نساعد الشركات على النمو بالمواقع الحديثة والذكاء الاصطناعي والأتمتة.",
     storyTitle: "من نحن",
     story:
@@ -159,6 +163,7 @@ export const ar: Dictionary = {
   },
   industriesPage: {
     title: "حلول القطاعات",
+    metaTitle: "حلول الذكاء الاصطناعي حسب القطاع في قطر والخليج",
     description: "مواقع ووكلاء ذكاء اصطناعي وأتمتة مصممة وفق طريقة عمل قطاعك.",
   },
   gccPage: {
@@ -179,6 +184,7 @@ export const ar: Dictionary = {
   },
   pricingPage: {
     title: "الأسعار",
+    metaTitle: "أسعار روبوتات المحادثة والمواقع في قطر",
     description: "باقات مرنة للمواقع وروبوتات المحادثة ووكلاء الذكاء الاصطناعي والأتمتة.",
     contactForPricing: "تواصل معنا لمعرفة السعر",
     getQuote: "اطلب عرض سعر",
@@ -188,6 +194,7 @@ export const ar: Dictionary = {
   },
   contactPage: {
     title: "تواصل معنا",
+    metaTitle: "تواصل مع فريق الذكاء الاصطناعي والمواقع في قطر",
     description: "أخبرنا عن عملك وسنعود إليك قريباً.",
     whatsappTitle: "تحدث معنا على واتساب",
     whatsappText: "أسرع طريقة للتواصل معنا.",
