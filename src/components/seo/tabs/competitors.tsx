@@ -12,7 +12,11 @@ type Analysis = { observed: Record<string, unknown> | null; observed_self?: unkn
 
 export async function CompetitorsTab({ ctx }: TabProps) {
   const { supabase, site, can } = ctx;
-  const { data: comps } = await supabase.from("seo_competitors").select("*").eq("website_id", site.id).order("created_at");
+  const [{ data: comps }, { data: compKws }] = await Promise.all([
+    supabase.from("seo_competitors").select("*").eq("website_id", site.id).order("created_at"),
+    supabase.from("seo_competitor_keywords").select("competitor_id, keyword, intent, priority, evidence, in_our_keywords, source, is_estimate, found_at").eq("website_id", site.id).order("found_at", { ascending: false }).limit(300),
+  ]);
+  const compName = new Map((comps ?? []).map((c) => [c.id as string, c.name as string]));
   // Comparison dashboard: the client's homepage (from the latest analysis) next to every analyzed competitor.
   const analyzed = (comps ?? []).filter((c) => isObserved((c.analysis as Analysis | null)?.observed));
   const self = analyzed.map((c) => (c.analysis as Analysis).observed_self).find(isObserved) ?? null;
@@ -60,6 +64,14 @@ export async function CompetitorsTab({ ctx }: TabProps) {
           </>
         ) : <Empty>Analyze a competitor below to build the side-by-side comparison.</Empty>}
         <ProviderMetricsSection ctx={ctx} />
+        <SectionTitle>Competitor keywords</SectionTitle>
+        {compKws?.length ? (
+          <Table head={["Keyword", "Competitor", "Intent", "Priority", "Evidence", "In your keywords"]}>
+            {compKws.map((k) => (
+              <tr key={`${k.competitor_id}-${k.keyword}`}><Td className="font-medium">{k.keyword}</Td><Td className="text-xs">{compName.get(k.competitor_id) ?? "—"}</Td><Td className="text-xs capitalize">{k.intent ?? "—"}</Td><Td>{k.priority ? <PriorityBadge p={k.priority} /> : "—"}</Td><Td className="max-w-xs text-xs text-slate-400">{k.evidence ?? "—"}{k.is_estimate && <span className="text-amber-200/80"> est.</span>}</Td><Td className="text-xs">{k.in_our_keywords ? "Yes" : <span className="text-amber-200">Gap</span>}</Td></tr>
+            ))}
+          </Table>
+        ) : <Empty>Keyword gaps appear here after a competitor analysis. They come from the competitor&apos;s public titles, headings and sitemap paths, never with invented volumes.</Empty>}
         <SectionTitle>Competitors</SectionTitle>
         <p className="text-sm text-slate-400">Competitors are analyzed separately for {site.name}. The analysis reads the competitor&apos;s public homepage and sitemap (respecting its robots.txt) and compares it with your audit. Organic traffic, rankings, authority and backlink counts come from Ahrefs, SEMrush or Moz when you connect one with your own API key in Settings (refreshed weekly), or from numbers you record per competitor. They are always labeled as estimates with their source.</p>
         {!comps?.length ? <Empty>No competitors yet.</Empty> : comps.map((c) => {

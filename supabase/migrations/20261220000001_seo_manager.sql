@@ -163,7 +163,8 @@ create table if not exists public.seo_audits (
   error text,
   triggered_by uuid references auth.users(id),
   started_at timestamptz not null default now(),
-  finished_at timestamptz
+  finished_at timestamptz,
+  unique (id, website_id)
 );
 create index if not exists seo_audits_site_idx on public.seo_audits(website_id, started_at desc);
 
@@ -171,7 +172,8 @@ create table if not exists public.seo_pages (
   id bigint generated always as identity primary key,
   org_id uuid not null references public.seo_organizations(id) on delete cascade,
   website_id uuid not null references public.seo_websites(id) on delete cascade,
-  audit_id uuid not null references public.seo_audits(id) on delete cascade,
+  audit_id uuid not null,
+  foreign key (audit_id, website_id) references public.seo_audits(id, website_id) on delete cascade,
   url text not null,
   status_code integer,
   title text,
@@ -191,7 +193,8 @@ create table if not exists public.seo_issues (
   id bigint generated always as identity primary key,
   org_id uuid not null references public.seo_organizations(id) on delete cascade,
   website_id uuid not null references public.seo_websites(id) on delete cascade,
-  audit_id uuid references public.seo_audits(id) on delete cascade,
+  audit_id uuid,
+  foreign key (audit_id, website_id) references public.seo_audits(id, website_id) on delete cascade,
   agent text not null check (agent in ('technical', 'onpage', 'content', 'international', 'local', 'performance')),
   code text not null,
   title text not null,
@@ -281,8 +284,30 @@ create table if not exists public.seo_competitors (
   -- Referring domains of the competitor, pasted from a provider export (for link intersect)
   referring_domains text[] not null default '{}',
   created_at timestamptz not null default now(),
-  unique (website_id, url)
+  unique (website_id, url),
+  unique (id, website_id)
 );
+
+-- Keywords a competitor targets: gaps found by the competitor analysis (evidence from its public
+-- pages) and, when a provider supplies them, positions labeled as third-party estimates.
+create table if not exists public.seo_competitor_keywords (
+  id bigint generated always as identity primary key,
+  org_id uuid not null references public.seo_organizations(id) on delete cascade,
+  website_id uuid not null references public.seo_websites(id) on delete cascade,
+  competitor_id uuid not null,
+  keyword text not null check (char_length(keyword) between 1 and 300),
+  intent text check (intent in ('informational', 'commercial', 'navigational', 'transactional')),
+  priority text check (priority in ('critical', 'high', 'medium', 'low')),
+  evidence text,
+  position numeric,
+  source text not null default 'competitor_analysis',
+  is_estimate boolean not null default false,
+  in_our_keywords boolean not null default false,
+  found_at timestamptz not null default now(),
+  foreign key (competitor_id, website_id) references public.seo_competitors(id, website_id) on delete cascade,
+  unique (competitor_id, keyword)
+);
+create index if not exists seo_competitor_keywords_site_idx on public.seo_competitor_keywords(website_id, competitor_id);
 
 create table if not exists public.seo_content (
   id uuid primary key default gen_random_uuid(),
@@ -355,7 +380,8 @@ create table if not exists public.seo_locations (
   service_areas text[] not null default '{}',
   landing_page_url text,
   gbp_url text check (gbp_url is null or gbp_url ~ '^https://'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (id, website_id)
 );
 create index if not exists seo_locations_site_idx on public.seo_locations(website_id);
 
@@ -364,7 +390,8 @@ create table if not exists public.seo_citations (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references public.seo_organizations(id) on delete cascade,
   website_id uuid not null references public.seo_websites(id) on delete cascade,
-  location_id uuid references public.seo_locations(id) on delete cascade,
+  location_id uuid,
+  foreign key (location_id, website_id) references public.seo_locations(id, website_id) on delete cascade,
   directory text not null check (char_length(directory) between 1 and 200),
   listing_url text,
   listed_name text,
@@ -447,14 +474,16 @@ create table if not exists public.seo_security_audits (
   summary jsonb not null default '{}'::jsonb,
   error text,
   started_at timestamptz not null default now(),
-  finished_at timestamptz
+  finished_at timestamptz,
+  unique (id, website_id)
 );
 
 create table if not exists public.seo_security_alerts (
   id bigint generated always as identity primary key,
   org_id uuid not null references public.seo_organizations(id) on delete cascade,
   website_id uuid not null references public.seo_websites(id) on delete cascade,
-  audit_id uuid references public.seo_security_audits(id) on delete cascade,
+  audit_id uuid,
+  foreign key (audit_id, website_id) references public.seo_security_audits(id, website_id) on delete cascade,
   code text not null,
   title text not null,
   severity text not null check (severity in ('critical', 'high', 'medium', 'low')),
@@ -748,7 +777,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['seo_website_settings', 'seo_website_access', 'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages',
-                           'seo_issues', 'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors',
+                           'seo_issues', 'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors', 'seo_competitor_keywords',
                            'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_chat_messages']
@@ -757,6 +786,21 @@ begin
     execute format('create trigger %I before insert or update of website_id, org_id on public.%I for each row execute function public.seo_child_org()', t || '_org', t);
   end loop;
 end $$;
+
+-- Org-level rows (notifications) may have no website; when they do, the org comes from it.
+create or replace function public.seo_child_org_optional()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare o uuid;
+begin
+  if new.website_id is null then return new; end if;
+  select org_id into o from public.seo_websites where id = new.website_id;
+  if o is null then raise exception 'invalid_website'; end if;
+  new.org_id := o;
+  return new;
+end $$;
+drop trigger if exists seo_notifications_org on public.seo_notifications;
+create trigger seo_notifications_org before insert or update of website_id, org_id on public.seo_notifications
+  for each row execute function public.seo_child_org_optional();
 
 -- Approval requests created by people (or the AI acting for them) always start
 -- as pending. In controlled automation mode, low-risk change types the owner
@@ -914,7 +958,7 @@ declare t text;
 begin
   foreach t in array array['seo_organizations', 'seo_members', 'seo_websites', 'seo_website_access', 'seo_website_settings',
                            'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages', 'seo_issues',
-                           'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors',
+                           'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors', 'seo_competitor_keywords',
                            'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_notifications', 'seo_chat_messages', 'seo_activity_log']
@@ -962,7 +1006,7 @@ declare t text;
 begin
   foreach t in array array['seo_integrations', 'seo_audits', 'seo_pages', 'seo_issues', 'seo_performance_snapshots',
                            'seo_keyword_rankings', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_automation_runs',
-                           'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
+                           'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_competitor_keywords', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
   loop
     execute format('create policy "view %s" on public.%I for select to authenticated using (public.seo_can(website_id, ''view''))', t, t);
   end loop;
@@ -975,7 +1019,7 @@ create policy "analyst updates issue status" on public.seo_issues for update to 
 do $$
 declare t text;
 begin
-  foreach t in array array['seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
+  foreach t in array array['seo_keywords', 'seo_competitors', 'seo_competitor_keywords', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
   loop
     execute format('create policy "analyst insert %s" on public.%I for insert to authenticated with check (public.seo_can(website_id, ''analyst''))', t, t);
     execute format('create policy "analyst update %s" on public.%I for update to authenticated using (public.seo_can(website_id, ''analyst'')) with check (public.seo_can(website_id, ''analyst''))', t, t);
@@ -1012,6 +1056,8 @@ create policy "manager shares reports" on public.seo_reports for update to authe
 -- Notifications: org-level ones for owners; website ones for data roles.
 create policy "read notifications" on public.seo_notifications for select to authenticated
   using (case when website_id is null then public.seo_org_role(org_id) = 'owner' else public.seo_can(website_id, 'view') end);
+revoke update on public.seo_notifications from authenticated;
+grant update (read_at) on public.seo_notifications to authenticated;
 create policy "mark notifications read" on public.seo_notifications for update to authenticated
   using (case when website_id is null then public.seo_org_role(org_id) = 'owner' else public.seo_can(website_id, 'view') end)
   with check (case when website_id is null then public.seo_org_role(org_id) = 'owner' else public.seo_can(website_id, 'view') end);

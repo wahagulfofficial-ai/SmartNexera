@@ -46,3 +46,19 @@ describe("AI SEO chat", () => {
     expect(CHAT_LANGUAGES.ar.rtl).toBe(true);
   });
 });
+
+import { competitorKeywordRows } from "@/lib/seo/competitors";
+
+describe("competitor keywords", () => {
+  it("dedupes, validates and marks keywords we already target", () => {
+    const rows = competitorKeywordRows([
+      { keyword: "Emergency plumber", intent: "commercial", evidence: "/emergency", priority: "high" },
+      { keyword: "emergency plumber", intent: "commercial" },
+      { keyword: "boiler repair", intent: "bogus", priority: "urgent" },
+      { keyword: "  " },
+    ], ["Boiler Repair"]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ keyword: "Emergency plumber", intent: "commercial", priority: "high", in_our_keywords: false, is_estimate: false });
+    expect(rows[1]).toMatchObject({ keyword: "boiler repair", intent: null, priority: null, in_our_keywords: true });
+  });
+});

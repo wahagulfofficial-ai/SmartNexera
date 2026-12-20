@@ -6,6 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { checkBacklinks, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle, syncProviders, syncRepoSecurity } from "@/lib/seo/jobs";
 import { hostOf, profileAnalysis } from "@/lib/seo/backlinks";
 import { brandTerms } from "@/lib/seo/keywords";
+import { competitorKeywordRows } from "@/lib/seo/competitors";
 import { analyzeCompetitor, CONTENT_TYPE_GUIDE, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestLinkOpportunities, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
 import { saveReport } from "@/lib/seo/automation";
 
@@ -151,6 +152,8 @@ export async function POST(request: Request) {
         const ctx = await websiteContext(supabase, websiteId);
         const analysis = await analyzeCompetitor(ctx, comp);
         await supabase.from("seo_competitors").update({ analysis, analyzed_at: new Date().toISOString() }).eq("id", comp.id);
+        const rows = competitorKeywordRows(analysis.keyword_gaps, ctx.keywords.map((k) => k.keyword as string));
+        if (rows.length) await supabase.from("seo_competitor_keywords").upsert(rows.map((r) => ({ ...r, website_id: websiteId, org_id: site.org_id, competitor_id: comp.id, found_at: new Date().toISOString() })), { onConflict: "competitor_id,keyword" });
         message = `Analyzed ${comp.name}.`;
         break;
       }

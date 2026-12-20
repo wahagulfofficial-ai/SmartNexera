@@ -110,11 +110,35 @@ Code:
 
 ### Database
 
-27 tables, all prefixed `seo_` (so nothing collides with the CRM or the assistant SaaS): organizations, members, websites, website_access, website_settings, integrations, credentials, audits, pages, issues, performance_snapshots, keywords, keyword_rankings, competitors, content, backlinks, gsc_snapshots, ga_snapshots, security_audits, security_alerts, automation_runs, approvals, strategies, reports, notifications, chat_messages, activity_log. (The brief's `users` is Supabase `auth.users`; `content_pages` and `content_recommendations` are `seo_content` and `seo_approvals`.)
+32 tables, all prefixed `seo_` so nothing collides with the CRM or the assistant SaaS. How the brief's recommended tables map to them:
+
+| Brief | Table | Notes |
+| --- | --- | --- |
+| users | `auth.users` + `seo_members` | Supabase accounts; membership and role per organization |
+| organizations | `seo_organizations` | the tenant |
+| websites | `seo_websites` (+ `seo_website_access` for per-user assignment) | |
+| website_settings | `seo_website_settings` | |
+| website_credentials | `seo_credentials` | AES-256-GCM encrypted, server-only (no browser privileges) |
+| seo_audits / seo_issues | `seo_audits`, `seo_issues` (+ `seo_pages`, `seo_performance_snapshots`) | |
+| keywords / keyword_rankings | `seo_keywords`, `seo_keyword_rankings` | |
+| competitors / competitor_keywords | `seo_competitors`, `seo_competitor_keywords` | competitor keywords come from analyses (evidence) or providers (labeled estimates) |
+| content_pages / content_recommendations | `seo_content` / `seo_approvals` (+ `seo_strategies`) | recommendations become approval requests with before/after values |
+| backlinks | `seo_backlinks`, `seo_link_opportunities` | |
+| google_integrations | `seo_integrations` | Google and the other providers; tokens live in `seo_credentials` |
+| analytics_snapshots / search_console_snapshots | `seo_ga_snapshots` / `seo_gsc_snapshots` (+ `seo_provider_snapshots`) | |
+| security_audits / security_alerts | `seo_security_audits`, `seo_security_alerts` | |
+| automation_jobs | `seo_automation_runs` (schedule settings in `seo_website_settings`) | |
+| approval_requests | `seo_approvals` | |
+| activity_logs | `seo_activity_log` | trigger-written |
+| reports / notifications | `seo_reports`, `seo_notifications` | |
+| (extra) | `seo_locations`, `seo_citations`, `seo_chat_messages` | local SEO and private AI chats |
 
 Isolation:
 
-- Every website row carries `org_id`; every child row carries `org_id` and `website_id`. A trigger always copies `org_id` from the website, so a client can never write a row into another organization.
+- Every website row carries `org_id`; every website-related row carries `org_id` and `website_id` (both NOT NULL; notifications and the activity log may be organization-level). A trigger always copies `org_id` from the website, so no one, not even the server by mistake, can write a row into another organization.
+- Rows that point at another record (issues and pages to their audit, security alerts to their security audit, citations to their location, competitor keywords to their competitor) use composite foreign keys on `(id, website_id)`, so a row of one website can never reference another website's record.
+- Users can only change `read_at` on notifications (column privilege).
+- A database test checks that every `seo_` table has RLS on and carries the tenant and website identifiers, and tests cross-organization and cross-website reads and writes.
 - RLS on every table. Access goes through `seo_site_role(website)` and `seo_can(website, capability)`; owners see every website of their organization, everyone else only websites they are assigned to.
 - `seo_credentials` has RLS on and **no policies**, and browser roles have no privileges on it: only the service role (server) can read the encrypted tokens.
 - Users cannot mark a website verified or move it to another organization (guard trigger). Changing the URL clears verification.

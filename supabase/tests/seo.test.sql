@@ -207,5 +207,67 @@ do $$ begin
   exception when others then assert sqlerrm like '%cannot_change_self%', sqlerrm; end;
 end $$;
 
+-- 6. Database architecture: same-website references, tenant ids, notifications ----
+select pg_temp.as_service();
+with x as (insert into public.seo_audits (website_id, org_id, status) values (pg_temp.id('siteA2'), pg_temp.id('orgB'), 'completed') returning id) insert into sids select 'auditA2', id::text from x;
+with x as (insert into public.seo_competitors (website_id, org_id, name, url) values (pg_temp.id('siteA1'), pg_temp.id('orgA'), 'Rival', 'https://rival.test') returning id) insert into sids select 'compA1', id::text from x;
+insert into public.seo_competitor_keywords (website_id, org_id, competitor_id, keyword, evidence) values (pg_temp.id('siteA1'), pg_temp.id('orgB'), pg_temp.id('compA1'), 'rival topic', '/rival-topic');
+insert into public.seo_notifications (org_id, website_id, title) values (pg_temp.id('orgB'), pg_temp.id('siteA1'), 'site A1 alert');
+do $$ begin
+  assert (select org_id from public.seo_audits where id = pg_temp.id('auditA2')) = pg_temp.id('orgA'), 'tenant id always comes from the website';
+  assert (select org_id from public.seo_competitor_keywords where keyword = 'rival topic') = pg_temp.id('orgA'), 'competitor keyword gets the website tenant';
+  assert (select org_id from public.seo_notifications where title = 'site A1 alert') = pg_temp.id('orgA'), 'notification tenant follows its website';
+  -- An issue of site A1 cannot point at an audit of site A2.
+  begin
+    insert into public.seo_issues (website_id, org_id, audit_id, agent, code, title, priority) values (pg_temp.id('siteA1'), pg_temp.id('orgA'), pg_temp.id('auditA2'), 'technical', 'x', 'x', 'low');
+    assert false, 'cross-website audit reference';
+  exception when foreign_key_violation then null; end;
+  -- A competitor keyword cannot attach site A1's competitor to site A2.
+  begin
+    insert into public.seo_competitor_keywords (website_id, org_id, competitor_id, keyword) values (pg_temp.id('siteA2'), pg_temp.id('orgA'), pg_temp.id('compA1'), 'leak');
+    assert false, 'cross-website competitor reference';
+  exception when foreign_key_violation then null; end;
+end $$;
+
+select pg_temp.as_user('52000000-0000-0000-0000-00000000000a');
+do $$ begin
+  assert (select count(*) from public.seo_competitor_keywords) = 0, 'org B cannot read org A competitor keywords';
+  assert (select count(*) from public.seo_notifications where title = 'site A1 alert') = 0, 'org B cannot read org A notifications';
+  begin
+    insert into public.seo_competitor_keywords (website_id, org_id, competitor_id, keyword) values (pg_temp.id('siteA1'), pg_temp.id('orgB'), pg_temp.id('compA1'), 'b writes a');
+    assert false, 'org B cannot write into org A';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+-- The manager (site A1 only) reads A1 competitor keywords but can only mark notifications read; the client sees no SEO data.
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000d');
+do $$ begin assert (select count(*) from public.seo_competitor_keywords) = 0, 'client role sees no competitor data'; end $$;
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000b');
+do $$ begin
+  assert (select count(*) from public.seo_competitor_keywords) = 1, 'assigned manager reads its website''s competitor keywords';
+  begin
+    update public.seo_notifications set title = 'changed' where title = 'site A1 alert';
+    assert false, 'only read_at can be updated';
+  exception when insufficient_privilege then null; end;
+end $$;
+update public.seo_notifications set read_at = now() where title = 'site A1 alert';
+
+-- Every website table carries both identifiers and has RLS on.
+select pg_temp.as_service();
+do $$
+declare bad text;
+begin
+  select string_agg(c.relname, ', ') into bad from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'seo\_%' and not c.relrowsecurity;
+  assert bad is null, 'RLS disabled on: ' || coalesce(bad, '');
+  select string_agg(t.table_name, ', ') into bad from information_schema.tables t
+  where t.table_schema = 'public' and t.table_name like 'seo\_%' and t.table_type = 'BASE TABLE'
+    and t.table_name not in ('seo_organizations', 'seo_members', 'seo_websites', 'seo_activity_log', 'seo_notifications')
+    and not exists (select 1 from information_schema.columns c where c.table_schema = 'public' and c.table_name = t.table_name and c.column_name = 'website_id' and c.is_nullable = 'NO')
+    or (t.table_schema = 'public' and t.table_name like 'seo\_%' and t.table_type = 'BASE TABLE' and t.table_name <> 'seo_organizations'
+        and not exists (select 1 from information_schema.columns c where c.table_schema = 'public' and c.table_name = t.table_name and c.column_name = 'org_id' and c.is_nullable = 'NO'));
+  assert bad is null, 'missing tenant or website id: ' || coalesce(bad, '');
+end $$;
+
 select pg_temp.as_service();
 \echo 'seo.test.sql: all assertions passed'

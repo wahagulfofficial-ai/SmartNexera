@@ -99,3 +99,26 @@ export const COMPETITOR_METRICS = [
   ["organic_traffic", "Organic traffic (monthly)"],
 ] as const;
 export type CompetitorMetricKey = (typeof COMPETITOR_METRICS)[number][0];
+
+/** Rows for seo_competitor_keywords from a competitor analysis' keyword gaps (evidence-based, no volumes). */
+export function competitorKeywordRows(
+  gaps: { keyword: string; intent?: string; evidence?: string; priority?: string }[] | null | undefined,
+  ourKeywords: string[],
+) {
+  const ours = new Set(ourKeywords.map((k) => k.trim().toLowerCase()));
+  const seen = new Set<string>();
+  const intents = ["informational", "commercial", "navigational", "transactional"];
+  const prios = ["critical", "high", "medium", "low"];
+  return (gaps ?? [])
+    .map((g) => ({ ...g, keyword: String(g.keyword ?? "").trim().slice(0, 300) }))
+    .filter((g) => g.keyword && !seen.has(g.keyword.toLowerCase()) && seen.add(g.keyword.toLowerCase()))
+    .map((g) => ({
+      keyword: g.keyword,
+      intent: intents.includes(g.intent ?? "") ? g.intent! : null,
+      priority: prios.includes(g.priority ?? "") ? g.priority! : null,
+      evidence: g.evidence ? String(g.evidence).slice(0, 1000) : null,
+      source: "competitor_analysis",
+      is_estimate: false,
+      in_our_keywords: ours.has(g.keyword.toLowerCase()),
+    }));
+}
