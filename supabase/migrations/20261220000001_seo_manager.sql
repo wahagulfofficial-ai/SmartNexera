@@ -267,6 +267,10 @@ create table if not exists public.seo_competitors (
   notes text,
   analysis jsonb,
   analyzed_at timestamptz,
+  -- Third-party estimates (authority, referring domains, organic keywords...) entered by the team, with their source
+  metrics jsonb,
+  metrics_source text,
+  metrics_updated_at timestamptz,
   created_at timestamptz not null default now(),
   unique (website_id, url)
 );

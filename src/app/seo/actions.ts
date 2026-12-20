@@ -1,6 +1,7 @@
 "use server";
 
 import { guessIntent, parseKeywordMetrics } from "@/lib/seo/keywords";
+import { COMPETITOR_METRICS } from "@/lib/seo/competitors";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -301,6 +302,29 @@ export async function deleteCompetitor(fd: FormData) {
   const { supabase } = await guard(id, "analyst");
   await supabase.from("seo_competitors").delete().eq("id", str(fd, "competitor")).eq("website_id", id);
   back(`/seo/w/${id}/competitors`, { deleted: "1" });
+}
+
+/** Records provider metrics for a competitor (always shown as third-party estimates with their source). */
+export async function updateCompetitorMetrics(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/competitors`;
+  const source = str(fd, "metrics_source").slice(0, 120);
+  const metrics: Record<string, number> = {};
+  for (const [k] of COMPETITOR_METRICS) {
+    const raw = str(fd, k).replace(/[\s,]/g, "");
+    if (!raw) continue;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) back(path, { error: "Metrics must be positive numbers." });
+    metrics[k] = Math.round(n);
+  }
+  if (Object.keys(metrics).length && source.length < 3) back(path, { error: "Name the source of the metrics, e.g. \"Ahrefs, Dec 2026\"." });
+  await supabase.from("seo_competitors").update({
+    metrics: Object.keys(metrics).length ? metrics : null,
+    metrics_source: Object.keys(metrics).length ? source : null,
+    metrics_updated_at: new Date().toISOString(),
+  }).eq("id", str(fd, "competitor")).eq("website_id", id);
+  back(path, { saved: "1" });
 }
 
 /* ------------------------------ Backlinks ------------------------------ */

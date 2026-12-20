@@ -1,18 +1,63 @@
 import type { TabProps } from "@/lib/seo/tabs";
-import { fmtDateTime } from "@/lib/seo/context";
-import { addBacklinks, addCompetitor, deleteCompetitor, updateBacklink } from "@/app/seo/actions";
+import { fmtDateTime, fmtNum } from "@/lib/seo/context";
+import { addBacklinks, addCompetitor, deleteCompetitor, updateBacklink, updateCompetitorMetrics } from "@/app/seo/actions";
+import { COMPETITOR_METRICS, isObserved, type Observed } from "@/lib/seo/competitors";
 import { RunButton } from "../run-button";
 import { Card, Empty, Field, PriorityBadge, SectionTitle, Stat, SubmitButton, Table, Td, inputClass } from "../ui";
 
-type Analysis = { observed: Record<string, unknown> | null; comparison: string; opportunities: { title: string; priority: string; why: string }[]; fetched_at: string };
+type Analysis = { observed: Record<string, unknown> | null; observed_self?: unknown; comparison: string; opportunities: { title: string; priority: string; why: string }[]; fetched_at: string };
 
 export async function CompetitorsTab({ ctx }: TabProps) {
   const { supabase, site, can } = ctx;
   const { data: comps } = await supabase.from("seo_competitors").select("*").eq("website_id", site.id).order("created_at");
+  // Comparison dashboard: the client's homepage (from the latest analysis) next to every analyzed competitor.
+  const analyzed = (comps ?? []).filter((c) => isObserved((c.analysis as Analysis | null)?.observed));
+  const self = analyzed.map((c) => (c.analysis as Analysis).observed_self).find(isObserved) ?? null;
+  const cols: { name: string; o: Observed | null; metrics: Record<string, number> | null; source: string | null }[] = [
+    { name: `${site.name} (you)`, o: self, metrics: null, source: null },
+    ...analyzed.map((c) => ({ name: c.name as string, o: (c.analysis as Analysis).observed as unknown as Observed, metrics: c.metrics as Record<string, number> | null, source: c.metrics_source as string | null })),
+  ];
+  const yes = (b: boolean | undefined) => (b === undefined ? "—" : b ? "Yes" : "No");
+  const ROWS: [string, (o: Observed) => React.ReactNode][] = [
+    ["Words on homepage", (o) => fmtNum(o.word_count)],
+    ["H2 sections", (o) => o.h2_count],
+    ["Title length", (o) => o.title_length],
+    ["Meta description", (o) => yes(Boolean(o.meta_description))],
+    ["Structured data", (o) => o.schema.join(", ") || "None"],
+    ["LocalBusiness schema", (o) => yes(o.local_business_schema)],
+    ["Phone on homepage", (o) => yes(o.phone_on_page)],
+    ["FAQ schema", (o) => yes(o.faq_schema)],
+    ["Languages (hreflang)", (o) => o.hreflang.join(", ") || "None"],
+    ["Pages in sitemap", (o) => (o.sitemap_entries === null ? "No sitemap" : fmtNum(o.sitemap_entries))],
+    ["Main sections", (o) => o.sections.slice(0, 4).map((x) => `${x.path} (${x.pages})`).join(", ") || "—"],
+    ["Internal links on homepage", (o) => o.internal_links],
+    ["HTTPS", (o) => yes(o.https)],
+    ["Mobile viewport", (o) => yes(o.viewport)],
+    ["Canonical tag", (o) => yes(o.canonical)],
+    ["Open Graph", (o) => yes(o.open_graph)],
+    ["Images without alt", (o) => `${o.images_without_alt} of ${o.images}`],
+    ["Security headers (of 5)", (o) => o.security_headers],
+    ["Homepage response", (o) => (o.response_ms !== null ? `${fmtNum(o.response_ms)} ms` : "—")],
+  ];
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
       <div className="space-y-4">
-        <p className="text-sm text-slate-400">Competitors are analyzed separately for {site.name}. The analysis reads the competitor&apos;s public homepage and sitemap (respecting its robots.txt) and compares it with your audit. Organic traffic, keyword rankings and backlink counts of competitors need a provider such as SEMrush or Ahrefs (not connected), so they are not shown or estimated.</p>
+        <SectionTitle>Competitor comparison</SectionTitle>
+        {analyzed.length ? (
+          <>
+            <Table head={["", ...cols.map((c) => c.name)]}>
+              {ROWS.map(([label, fn]) => (
+                <tr key={label}><Td className="text-xs text-slate-400">{label}</Td>{cols.map((c) => <Td key={c.name} className="text-xs">{c.o ? fn(c.o) : "Not measured"}</Td>)}</tr>
+              ))}
+              {COMPETITOR_METRICS.map(([k, label]) => (
+                <tr key={k}><Td className="text-xs text-slate-400">{label}</Td>{cols.map((c, i) => <Td key={c.name} className="text-xs">{i === 0 ? <span className="text-slate-500">See Backlinks / Search Console</span> : c.metrics?.[k] !== undefined ? <>{fmtNum(c.metrics[k])} <span className="text-amber-200/80">est.</span></> : <span className="text-slate-500">Not available</span>}</Td>)}</tr>
+              ))}
+            </Table>
+            <p className="text-xs text-slate-500">Rows above the line are measured from each public homepage, robots.txt and sitemap at the same time, in the same way. Authority, backlink, keyword and traffic rows are third-party estimates entered by your team with their source (marked &quot;est.&quot;); without them they show &quot;Not available&quot;. Competitor rankings and SERP features need a rank-tracking provider and are not shown or guessed.</p>
+          </>
+        ) : <Empty>Analyze a competitor below to build the side-by-side comparison.</Empty>}
+        <SectionTitle>Competitors</SectionTitle>
+        <p className="text-sm text-slate-400">Competitors are analyzed separately for {site.name}. The analysis reads the competitor&apos;s public homepage and sitemap (respecting its robots.txt) and compares it with your audit. Organic traffic, rankings, authority and backlink counts need a provider such as Semrush, Ahrefs or Moz (not connected). You can record numbers from such a tool per competitor; they are always labeled as estimates with their source.</p>
         {!comps?.length ? <Empty>No competitors yet.</Empty> : comps.map((c) => {
           const a = c.analysis as Analysis | null;
           return (
@@ -27,11 +72,22 @@ export async function CompetitorsTab({ ctx }: TabProps) {
               {c.notes && <p className="mt-2 text-sm text-slate-400">{c.notes}</p>}
               {a && (
                 <div className="mt-3 space-y-2 text-sm">
-                  {a.observed && <p className="text-xs text-slate-500">Observed: {Object.entries(a.observed).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${k.replace(/_/g, " ")}: ${Array.isArray(v) ? v.join(", ") || "none" : String(v)}`).join(" · ")}</p>}
+                  {a.observed && <p className="text-xs text-slate-500">Observed: {Object.entries(a.observed).filter(([k, v]) => v !== null && v !== undefined && !["sitemap_paths", "sections", "meta_description"].includes(k)).map(([k, v]) => `${k.replace(/_/g, " ")}: ${Array.isArray(v) ? v.join(", ") || "none" : String(v)}`).join(" · ")}</p>}
                   <p className="text-slate-300">{a.comparison}</p>
                   {a.opportunities?.length > 0 && <ul className="space-y-1">{a.opportunities.map((o) => <li key={o.title}><PriorityBadge p={o.priority} /> <span className="font-medium">{o.title}</span> <span className="text-slate-400">{o.why}</span></li>)}</ul>}
                   <p className="text-xs text-slate-500">Analyzed {fmtDateTime(a.fetched_at)}</p>
                 </div>
+              )}
+              {can.analyst && (
+                <details className="mt-3 text-sm">
+                  <summary className="cursor-pointer text-xs text-slate-400">Provider metrics (estimates){c.metrics_source ? ` · ${c.metrics_source}` : ""}</summary>
+                  <form action={updateCompetitorMetrics} className="mt-2 grid gap-2 sm:grid-cols-3">
+                    <input type="hidden" name="website" value={site.id} /><input type="hidden" name="competitor" value={c.id} />
+                    {COMPETITOR_METRICS.map(([k, label]) => <Field key={k} label={label}><input name={k} inputMode="numeric" defaultValue={(c.metrics as Record<string, number> | null)?.[k] ?? ""} className={inputClass} /></Field>)}
+                    <Field label="Source and date"><input name="metrics_source" defaultValue={c.metrics_source ?? ""} placeholder="Ahrefs, Dec 2026" className={inputClass} /></Field>
+                    <div className="sm:col-span-3"><SubmitButton>Save metrics</SubmitButton></div>
+                  </form>
+                </details>
               )}
             </Card>
           );

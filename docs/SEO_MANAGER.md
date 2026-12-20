@@ -28,7 +28,8 @@ It never promises rankings. It works from each website's real data and labels an
 | Keyword opportunities: quick wins (Search Console positions 4-20), keyword gaps vs competitors (evidence from their public pages and sitemap), cluster overview | Done | Keywords tab |
 | Keyword cannibalization from Search Console query × page data | Done | Keywords tab |
 | Ranking history (daily average position of the top tracked queries) | Done | Google Rankings tab |
-| Competitors per website; AI comparison from the competitor's public homepage and sitemap (respects its robots.txt) | Done | Competitors tab |
+| Competitors per website; comparison dashboard (your homepage vs each competitor, measured the same way: content depth, headings, schema, local signals, hreflang, sitemap size and sections, technical basics, security headers, speed); provider metrics (authority, referring domains, backlinks, organic keywords and traffic) can be recorded with their source and are always labeled estimates; AI comparison, opportunities and keyword gaps (respects robots.txt) | Done | Competitors tab |
+| Content quality checks on every draft (12 required elements, stuffing, headings, open fact checks, doorway-style near duplicates) and format rules per content type | Done | Content Manager tab |
 | Backlinks: manual entry and CSV/TSV import, lost/active, suspicious flags with reasons, referring domains | Done (no provider) | Backlinks tab |
 | AI Senior SEO Manager with 9 specialist agents (technical, keyword, on-page, content, competitor, off-page, local, international, security) and the 16 decision rules | Done | `src/lib/seo/agents.ts`, `ai.ts` |
 | AI chat per website, private per user, any language, can save drafts and send changes to Approvals (never edits the website) | Done | AI Assistant tab, `/api/seo/chat` |

@@ -5,6 +5,7 @@ import { DECISION_RULES, SPECIALISTS, specialistBrief } from "./agents";
 import { fetchUrl } from "./net";
 import { extractPage } from "./html";
 import { isAllowed, parseRobots } from "./robots";
+import { observe } from "./competitors";
 import { BOT_TOKEN } from "./net";
 
 export const SEO_MODEL = process.env.SEO_AI_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
@@ -204,31 +205,39 @@ export async function suggestPageChanges(ctx: WebsiteContext, page: { url: strin
 
 /* -------------------------- Competitor analysis -------------------------- */
 
-/** Fetches a competitor's public homepage (respecting its robots.txt) and compares it. */
-export async function analyzeCompetitor(ctx: WebsiteContext, competitor: { name: string; url: string }) {
-  const origin = new URL(competitor.url).origin;
+/** Reads one public homepage, its robots.txt and sitemap (respecting robots.txt). */
+async function observeSite(url: string) {
+  const origin = new URL(url).origin;
   const robotsRes = await fetchUrl(`${origin}/robots.txt`, { maxBytes: 200_000 });
   const robots = parseRobots(robotsRes.status === 200 ? robotsRes.body : "", BOT_TOKEN, robotsRes.status === 200);
-  if (!isAllowed(robots, new URL(competitor.url).pathname || "/")) {
-    return { observed: null, comparison: "The competitor's robots.txt does not allow crawling this page, so it was not fetched.", opportunities: [], fetched_at: new Date().toISOString() };
-  }
-  const home = await fetchUrl(competitor.url, { maxBytes: 2_000_000 });
+  if (!isAllowed(robots, new URL(url).pathname || "/")) return { blocked: true as const, observed: null, sitemapPaths: [] as string[] };
+  const home = await fetchUrl(url, { maxBytes: 2_000_000 });
   const page = home.status === 200 ? extractPage(home.body, home.finalUrl) : null;
   const sm = await fetchUrl(robots.sitemaps[0] ?? `${origin}/sitemap.xml`, { maxBytes: 5_000_000 });
-  const sitemapUrls = sm.status === 200 ? (sm.body.match(/<loc>/g) ?? []).length : null;
-  // Page paths from the competitor's public sitemap reveal the topics it targets.
-  const sitemapPaths = sm.status === 200
+  const isSitemap = sm.status === 200 && /<(urlset|sitemapindex)[\s>]/i.test(sm.body);
+  const sitemapPaths = isSitemap
     ? [...sm.body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => { try { return decodeURIComponent(new URL(m[1]).pathname); } catch { return ""; } }).filter((p) => p.length > 1 && !/\.xml$/i.test(p)).slice(0, 300)
     : [];
-  const observed = page
-    ? { status: home.status, title: page.title, meta_description: page.metaDescription, h1: page.h1, h2_count: page.h2Count, word_count: page.wordCount, schema: page.jsonLdTypes, hreflang: page.hreflang.map((h) => h.lang), internal_links: page.links.filter((l) => l.internal).length, sitemap_entries: sitemapUrls, sitemap_paths: sitemapPaths, response_ms: home.ms }
-    : { status: home.status || home.error };
+  const observed = observe(page, home, { robotsFound: robots.found, sitemapEntries: isSitemap ? (sm.body.match(/<loc>/g) ?? []).length : null, sitemapPaths });
+  return { blocked: false as const, observed, sitemapPaths };
+}
+
+/** Compares the client's homepage and a competitor's, both observed the same way, plus provider metrics if recorded. */
+export async function analyzeCompetitor(ctx: WebsiteContext, competitor: { name: string; url: string; metrics?: unknown; metrics_source?: string | null }) {
+  const them = await observeSite(competitor.url);
+  if (them.blocked) {
+    return { observed: null, observed_self: null, comparison: "The competitor's robots.txt does not allow crawling this page, so it was not fetched.", opportunities: [], keyword_gaps: [], fetched_at: new Date().toISOString() };
+  }
+  const us = ctx.website?.url ? await observeSite(ctx.website.url).catch(() => null) : null;
+  const observed = { ...them.observed, sitemap_paths: them.sitemapPaths };
+  const observedSelf = us && !us.blocked ? us.observed : null;
+  const providerMetrics = competitor.metrics && competitor.metrics_source ? { source: competitor.metrics_source, note: "third-party estimates entered by the team", ...(competitor.metrics as object) } : null;
   const comp = SPECIALISTS.find((s) => s.id === "competitor")!;
   const r = await structured<{ comparison: string; opportunities: { title: string; priority: string; why: string }[]; keyword_gaps: { keyword: string; intent: string; evidence: string; priority: string }[] }>(
     `You are the ${comp.name}. ${comp.focus}\nRules: ${comp.rules.join(" ")}\n\n${DECISION_RULES}`,
-    `Compare our website with this competitor using only the observed facts (homepage only; no traffic or backlink data is available unless shown). Identify differentiated content and SEO opportunities for us. Also list keyword gaps: topics the competitor clearly targets (from its title, headings or sitemap page paths) that are missing from our keyword list. Quote the evidence (e.g. the competitor URL path). Never give search volume or difficulty.\n<competitor name="${competitor.name}" url="${competitor.url}">${JSON.stringify(observed)}</competitor>\n<our_website>${JSON.stringify({ website: ctx.website, audit: ctx.seo_audit && { score: ctx.seo_audit.score, issues: ctx.seo_audit.issues.slice(0, 20) }, keywords: ctx.keywords.slice(0, 30) }).slice(0, 40_000)}</our_website>`,
+    `Compare our website with this competitor using only the observed facts: both homepages were measured the same way just now (content depth, headings, schema incl. local and FAQ, technical basics, security headers, site sections from the sitemap). Cover content quality, website structure, technical SEO, local SEO signals and content gaps. Traffic, rankings, backlinks and authority are only known if provider metrics are shown, and those are third-party estimates: say so. Focus on where we can give more useful information and a better search experience than the competitor. Identify differentiated content and SEO opportunities for us. Also list keyword gaps: topics the competitor clearly targets (from its title, headings or sitemap page paths) that are missing from our keyword list. Quote the evidence (e.g. the competitor URL path). Never give search volume or difficulty.\n<competitor name="${competitor.name}" url="${competitor.url}">${JSON.stringify({ observed, provider_metrics: providerMetrics })}</competitor>\n<our_website>${JSON.stringify({ observed: observedSelf, website: ctx.website, audit: ctx.seo_audit && { score: ctx.seo_audit.score, issues: ctx.seo_audit.issues.slice(0, 20) }, keywords: ctx.keywords.slice(0, 30) }).slice(0, 40_000)}</our_website>`,
     "competitor_comparison",
     obj({ comparison: str, opportunities: arr(obj({ title: str, priority: prio, why: str })), keyword_gaps: arr(obj({ keyword: str, intent: { type: "string", enum: ["informational", "commercial", "navigational", "transactional"] }, evidence: str, priority: prio })) }),
   );
-  return { observed, ...r, fetched_at: new Date().toISOString() };
+  return { observed, observed_self: observedSelf, ...r, fetched_at: new Date().toISOString() };
 }

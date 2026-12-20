@@ -36,3 +36,20 @@ describe("content quality checks", () => {
     expect(orig.detail).not.toContain("Other");
   });
 });
+
+import { observe, siteSections, securityHeaderCount } from "@/lib/seo/competitors";
+import { extractPage } from "@/lib/seo/html";
+
+describe("competitor observation", () => {
+  it("measures a homepage the same way for any site", () => {
+    const html = `<html lang="en"><head><title>Dental clinic in Doha</title><meta name="viewport" content="width=device-width"><link rel="canonical" href="https://a.com/"><script type="application/ld+json">{"@type":"Dentist"}</script></head><body><h1>Clinic</h1><h2>Services</h2><a href="tel:+97412345678">Call</a><a href="/about">About</a><img src="x.jpg"></body></html>`;
+    const o = observe(extractPage(html, "https://a.com/"), { status: 200, finalUrl: "https://a.com/", ms: 320, headers: new Headers({ "strict-transport-security": "max-age=1", "x-content-type-options": "nosniff" }) }, { robotsFound: true, sitemapEntries: 3, sitemapPaths: ["/blog/a", "/blog/b", "/services/x"] });
+    expect(o).toMatchObject({ https: true, local_business_schema: true, phone_on_page: true, h2_count: 1, images_without_alt: 1, security_headers: 2, sitemap_entries: 3 });
+    expect((o as { sections: unknown }).sections).toEqual([{ path: "/blog", pages: 2 }, { path: "/services", pages: 1 }]);
+  });
+  it("reports failures without inventing data", () => {
+    expect(observe(null, { status: 503, finalUrl: "https://a.com/", ms: 0, headers: new Headers() }, { robotsFound: false, sitemapEntries: null, sitemapPaths: [] })).toEqual({ status: 503 });
+    expect(siteSections([])).toEqual([]);
+    expect(securityHeaderCount(new Headers({ "content-security-policy": "frame-ancestors 'none'" }))).toBe(2);
+  });
+});

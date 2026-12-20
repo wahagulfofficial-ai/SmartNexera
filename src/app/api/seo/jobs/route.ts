@@ -115,7 +115,7 @@ export async function POST(request: Request) {
         break;
       }
       case "competitor": {
-        const { data: comp } = await supabase.from("seo_competitors").select("id, name, url").eq("id", params.competitorId ?? "").eq("website_id", websiteId).single();
+        const { data: comp } = await supabase.from("seo_competitors").select("id, name, url, metrics, metrics_source").eq("id", params.competitorId ?? "").eq("website_id", websiteId).single();
         if (!comp) throw new Error("Competitor not found.");
         const ctx = await websiteContext(supabase, websiteId);
         const analysis = await analyzeCompetitor(ctx, comp);
