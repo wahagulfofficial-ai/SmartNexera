@@ -178,6 +178,58 @@ export async function fetchGscSnapshot(token: string, property: string, days = 2
   return { start_date: base.startDate, end_date: base.endDate, totals: totalsFromRows(byDate), by_date: byDate, by_query: byQuery, by_page: byPage, by_country: byCountry, by_device: byDevice, by_appearance: byAppearance, by_query_page: byQueryPage };
 }
 
+/* --------------------------- URL Inspection --------------------------- */
+
+export type IndexStatus = {
+  url: string;
+  verdict: string | null; // PASS, PARTIAL, FAIL, NEUTRAL
+  coverage: string | null; // e.g. "Submitted and indexed", "Crawled - currently not indexed"
+  indexing: string | null; // INDEXING_ALLOWED, BLOCKED_BY_META_TAG, ...
+  robots: string | null;
+  fetch: string | null; // SUCCESSFUL, SOFT_404, NOT_FOUND, ...
+  lastCrawl: string | null;
+  googleCanonical: string | null;
+  userCanonical: string | null;
+  error?: string;
+};
+
+export function parseInspection(url: string, j: { inspectionResult?: { indexStatusResult?: Record<string, unknown> } }): IndexStatus {
+  const r = j.inspectionResult?.indexStatusResult ?? {};
+  const str = (k: string) => (typeof r[k] === "string" ? (r[k] as string) : null);
+  return { url, verdict: str("verdict"), coverage: str("coverageState"), indexing: str("indexingState"), robots: str("robotsTxtState"), fetch: str("pageFetchState"), lastCrawl: str("lastCrawlTime"), googleCanonical: str("googleCanonical"), userCanonical: str("userCanonical") };
+}
+
+/** Google's own index status per URL (URL Inspection API, 2,000 calls a day per property). */
+export async function inspectUrls(token: string, property: string, urls: string[]): Promise<IndexStatus[]> {
+  const out: IndexStatus[] = [];
+  for (const url of urls) {
+    try {
+      const j = await gget<{ inspectionResult?: { indexStatusResult?: Record<string, unknown> } }>(token, "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", {
+        method: "POST",
+        body: JSON.stringify({ inspectionUrl: url, siteUrl: property }),
+      });
+      out.push(parseInspection(url, j));
+    } catch (err) {
+      out.push({ url, verdict: null, coverage: null, indexing: null, robots: null, fetch: null, lastCrawl: null, googleCanonical: null, userCanonical: null, error: err instanceof Error ? err.message.slice(0, 200) : "error" });
+      if (err instanceof Error && /\b(429|403)\b/.test(err.message)) break; // quota or permission: stop early
+    }
+  }
+  return out;
+}
+
+/** Picks the URLs worth inspecting: homepage, sitemap pages with no search impressions, then top pages. */
+export function pickInspectionUrls(home: string, sitemapPages: string[], gscPages: string[], max = 20): string[] {
+  const norm = (u: string) => u.replace(/\/$/, "");
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (u: string) => { const k = norm(u); if (!seen.has(k) && out.length < max) { seen.add(k); out.push(u); } };
+  push(home);
+  const withImpr = new Set(gscPages.map(norm));
+  for (const u of sitemapPages.filter((x) => !withImpr.has(norm(x))).slice(0, Math.floor(max / 2))) push(u);
+  for (const u of gscPages) push(u);
+  return out;
+}
+
 /* ------------------------------ GA4 ------------------------------ */
 
 export type Ga4Property = { property: string; displayName: string; account: string };

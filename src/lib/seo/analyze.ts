@@ -154,6 +154,37 @@ export function analyzeCrawl(crawl: CrawlResult, site: SiteProfile): Issue[] {
       "These internal URLs were skipped because robots.txt disallows them.", "Confirm they should not be crawled. Do not link to them from important pages if they are private.");
   }
 
+  /* ------------------- Crawl budget and architecture ------------------- */
+  // Parameter URLs (sorting, filters, tracking) multiply crawlable URLs without new content.
+  const paramUrls = crawl.pages.filter((p) => { try { return new URL(p.url).search.length > 1; } catch { return false; } });
+  if (paramUrls.length >= 3) {
+    add(issues, "technical", "parameter_urls", "Crawlable URLs with query parameters", paramUrls.length >= Math.max(10, crawl.pages.length * 0.2) ? "medium" : "low", paramUrls.map((p) => p.url),
+      `${paramUrls.length} of ${crawl.pages.length} crawled URLs carry query parameters, e.g. ${sample(paramUrls.map((p) => p.url), 2)}.`,
+      "Link to clean URLs, set canonicals on parameter variants to the clean URL, and keep filter or tracking parameters out of internal links.");
+  }
+  // Crawl waste: share of crawled URLs that cannot rank (errors, redirects, noindex, duplicates).
+  // Every copy after the first in each duplicate group is wasted crawling.
+  const dupSet = new Set([...dupes.entries()].filter(([k, v]) => k && v.length > 1).flatMap(([, v]) => v.slice(1).map((p) => p.url)));
+  const wasted = crawl.pages.filter((p) => p.status !== 200 || p.chain.length > 0 || isNoindex(p) || dupSet.has(p.url));
+  const wasteShare = crawl.pages.length ? wasted.length / crawl.pages.length : 0;
+  if (crawl.pages.length >= 5 && wasteShare >= 0.2) {
+    add(issues, "technical", "crawl_budget_waste", "Crawl budget spent on non-indexable URLs", wasteShare >= 0.4 ? "high" : "medium", wasted.map((p) => p.url),
+      `${Math.round(wasteShare * 100)}% of crawled URLs (${wasted.length} of ${crawl.pages.length}) return errors, redirect, are noindex or duplicate another page.`,
+      "Fix broken links, link straight to final URLs, remove noindex and duplicate URLs from internal links and the sitemap, so crawlers spend their time on pages that can rank.");
+  }
+  if ((crawl.robots.crawlDelaySec ?? 0) >= 10) {
+    add(issues, "technical", "high_crawl_delay", "Very high Crawl-delay in robots.txt", "low", [`${new URL(site.url).origin}/robots.txt`],
+      `robots.txt sets Crawl-delay: ${crawl.robots.crawlDelaySec}. Google ignores it, but Bing and others crawl far fewer pages.`,
+      "Lower or remove Crawl-delay unless the server truly cannot handle crawlers.");
+  }
+  // Weakly linked pages: indexable pages reached through a single internal link.
+  const weak = indexable.filter((p) => p.depth !== 0 && p.depth !== null && (crawl.inlinks[p.url]?.length ?? 0) === 1);
+  if (indexable.length >= 5) {
+    add(issues, "technical", "weak_internal_links", "Pages with only one internal link", "low", weak.map((p) => p.url),
+      `${weak.length} indexable page(s) are linked from just one page, so they get little internal authority.`,
+      "Link to important pages from related content, category hubs and navigation.");
+  }
+
   /* ---------------------------- On-page ---------------------------- */
   add(issues, "onpage", "title_missing", "Missing title tag", "high", indexable.filter((p) => !p.data!.title).map((p) => p.url),
     "The page has no <title>.", "Write a unique, descriptive title of about 50 to 60 characters with the main keyword near the start.");
@@ -321,4 +352,55 @@ export function issueCounts(issues: Issue[]) {
   const c = { critical: 0, high: 0, medium: 0, low: 0 };
   for (const i of issues) c[i.priority]++;
   return c;
+}
+
+/** Site architecture overview: click depth distribution and the most linked pages. */
+export function architectureSummary(crawl: CrawlResult) {
+  const depth: Record<string, number> = {};
+  for (const p of crawl.pages) {
+    if (p.status !== 200) continue;
+    const k = p.depth === null ? "sitemap only" : p.depth >= 4 ? "4+" : String(p.depth);
+    depth[k] = (depth[k] ?? 0) + 1;
+  }
+  const topLinked = Object.entries(crawl.inlinks)
+    .map(([url, src]) => ({ url, inlinks: new Set(src).size }))
+    .sort((a, b) => b.inlinks - a.inlinks)
+    .slice(0, 10);
+  const params = crawl.pages.filter((p) => { try { return new URL(p.url).search.length > 1; } catch { return false; } }).length;
+  return { depth, topLinked, parameterUrls: params };
+}
+
+type PerfSnapshot = { url: string; strategy: string; scores: Record<string, number | null>; lab_metrics: Record<string, number | null>; field_metrics: Record<string, { p75: number | null; category: string | null }> | null };
+
+const CWV: { key: "lcp_ms" | "inp_ms" | "cls"; name: string; good: number; poor: number; unit: string; fix: string }[] = [
+  { key: "lcp_ms", name: "Largest Contentful Paint", good: 2500, poor: 4000, unit: " ms", fix: "Compress and properly size the main image, preload it, use a CDN and cut render-blocking CSS and JavaScript." },
+  { key: "inp_ms", name: "Interaction to Next Paint", good: 200, poor: 500, unit: " ms", fix: "Break up long JavaScript tasks, defer third-party scripts and reduce work done on clicks and taps." },
+  { key: "cls", name: "Cumulative Layout Shift", good: 0.1, poor: 0.25, unit: "", fix: "Set width and height on images and embeds, reserve space for ads and banners, and avoid inserting content above existing content." },
+];
+
+/** Core Web Vitals issues from PageSpeed Insights snapshots. Real-user (CrUX) data wins over lab data. */
+export function analyzePerformance(snaps: PerfSnapshot[]): Issue[] {
+  const issues: Issue[] = [];
+  for (const m of CWV) {
+    const bad: { snap: PerfSnapshot; value: number; source: string }[] = [];
+    for (const s of snaps) {
+      const field = s.field_metrics?.[m.key]?.p75 ?? null;
+      const lab = m.key === "inp_ms" ? null : s.lab_metrics?.[m.key] ?? null;
+      const value = field ?? lab;
+      if (value !== null && value > m.good) bad.push({ snap: s, value, source: field !== null ? "real users, p75" : "lab test" });
+    }
+    if (!bad.length) continue;
+    const poor = bad.some((b) => b.value > m.poor && b.source.startsWith("real"));
+    const anyPoor = bad.some((b) => b.value > m.poor);
+    add(issues, "performance", `cwv_${m.key.replace("_ms", "")}`, `${m.name} ${anyPoor ? "is poor" : "needs improvement"}`,
+      poor ? "high" : anyPoor ? "medium" : "low", [...new Set(bad.map((b) => b.snap.url))],
+      bad.map((b) => `${b.snap.strategy}: ${b.value}${m.unit} (${b.source}; good is ≤ ${m.good}${m.unit})`).join(" · "), m.fix);
+  }
+  const mobile = snaps.find((s) => s.strategy === "mobile");
+  const score = mobile?.scores?.performance ?? null;
+  if (mobile && score !== null && score < 50) {
+    add(issues, "performance", "low_mobile_performance", "Low mobile performance score", score < 30 ? "high" : "medium", [mobile.url],
+      `PageSpeed Insights mobile performance score is ${score}/100.`, "Follow the PageSpeed Insights opportunities, starting with the largest savings.");
+  }
+  return issues;
 }

@@ -3,12 +3,12 @@ import { resolveTxt } from "node:dns/promises";
 import { Resend } from "resend";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { crawlSite } from "./crawler";
-import { analyzeCrawl, issueCounts, scoreIssues } from "./analyze";
+import { analyzeCrawl, analyzePerformance, architectureSummary, issueCounts, scoreIssues } from "./analyze";
 import { auditSecurity } from "./security";
 import { runPageSpeed } from "./pagespeed";
 import { detectTechnology } from "./html";
 import { fetchUrl } from "./net";
-import { detectDrop, fetchGaSnapshot, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate } from "./google";
+import { detectDrop, fetchGaSnapshot, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate, inspectUrls, pickInspectionUrls } from "./google";
 
 /**
  * Jobs that write analysis results. They run with the service role, so every
@@ -119,6 +119,10 @@ export async function runSeoAudit(id: string, trigger: "manual" | "onboarding" |
       primaryLanguage: w.primary_language,
       secondaryLanguages: w.secondary_languages ?? [],
     });
+    // Core Web Vitals from the latest PageSpeed run (last 30 days), if any.
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const { data: perf } = await client.from("seo_performance_snapshots").select("url, strategy, scores, lab_metrics, field_metrics, fetched_at").eq("website_id", id).gte("fetched_at", since).order("fetched_at", { ascending: false }).limit(2);
+    issues.push(...analyzePerformance(perf ?? []));
     const { score, breakdown } = scoreIssues(issues, crawl.pages.length);
     const pageRows = crawl.pages.map((p) => ({
       org_id: w.org_id,
@@ -167,6 +171,7 @@ export async function runSeoAudit(id: string, trigger: "manual" | "onboarding" |
       blockedByRobots: crawl.blockedByRobots.length,
       externalChecked: crawl.external.length,
       stoppedEarly: crawl.stoppedEarly,
+      architecture: architectureSummary(crawl),
       indexablePages: crawl.pages.filter((p) => p.status === 200 && p.data && !/noindex/i.test(p.data.robotsMeta ?? "")).length,
     };
     await client.from("seo_audits").update({ status: "completed", finished_at: new Date().toISOString(), pages_crawled: crawl.pages.length, score, score_breakdown: breakdown, summary }).eq("id", audit.id);
@@ -267,7 +272,17 @@ export async function syncGoogle(id: string, opts: { thresholdPct?: number } = {
   if (gsc) {
     try {
       const snap = await fetchGscSnapshot(token, gsc.property_id!);
-      await client.from("seo_gsc_snapshots").insert({ org_id: w.org_id, website_id: id, ...snap });
+      // Google's own index status for key URLs (homepage, sitemap pages without impressions, top pages).
+      const { data: lastAudit } = await client.from("seo_audits").select("id").eq("website_id", id).eq("status", "completed").order("finished_at", { ascending: false }).limit(1).maybeSingle();
+      const { data: smPages } = lastAudit
+        ? await client.from("seo_pages").select("url, data").eq("audit_id", lastAudit.id).eq("status_code", 200).limit(500)
+        : { data: [] as { url: string; data: { inSitemap?: boolean } }[] };
+      const sitemapPages = (smPages ?? []).filter((p) => (p.data as { inSitemap?: boolean } | null)?.inSitemap).map((p) => p.url);
+      const indexStatus = await inspectUrls(token, gsc.property_id!, pickInspectionUrls(w.url, sitemapPages, snap.by_page.map((r) => r.keys[0])));
+      await client.from("seo_gsc_snapshots").insert({ org_id: w.org_id, website_id: id, ...snap, index_status: indexStatus });
+      const notIndexed = indexStatus.filter((s) => s.verdict && s.verdict !== "PASS");
+      if (indexStatus.length && indexStatus[0].verdict && indexStatus[0].verdict !== "PASS") alerts.push(`Google reports the homepage is not indexed (${indexStatus[0].coverage ?? indexStatus[0].verdict}).`);
+      else if (notIndexed.length >= 3) alerts.push(`${notIndexed.length} inspected pages are not indexed by Google.`);
       // Measured positions from Search Console become the keyword database's ranking data.
       const now = new Date().toISOString();
       const rows = snap.by_query.slice(0, 500).map((r) => ({

@@ -6,7 +6,8 @@ import { SCORE_BASE } from "@/lib/seo/analyze";
 import { cwvRating } from "@/lib/seo/pagespeed";
 import { updateIssue } from "@/app/seo/actions";
 import { RunButton } from "../run-button";
-import { Card, Empty, HealthBadge, PriorityBadge, SectionTitle, Stat, Table, Td, Source } from "../ui";
+import { Card, Empty, HealthBadge, NotConnected, PriorityBadge, SectionTitle, Stat, Table, Td, Source } from "../ui";
+import type { IndexStatus } from "@/lib/seo/google";
 
 type IssueRow = { id: number; agent: string; code: string; title: string; priority: string; affected_count: number; affected_urls: string[]; evidence: string | null; recommendation: string | null; status: string };
 
@@ -113,11 +114,14 @@ export async function AuditTab({ ctx, sp }: TabProps) {
 export async function TechnicalTab({ ctx }: TabProps) {
   const { supabase, site, can } = ctx;
   const { latest } = await latestAudit(ctx);
-  const [{ data: issues }, { data: perf }] = await Promise.all([
+  const [{ data: issues }, { data: perf }, { data: gsc }, { data: gscInt }] = await Promise.all([
     latest ? supabase.from("seo_issues").select("*").eq("audit_id", latest.id).in("agent", ["technical", "performance"]).order("priority").limit(200) : Promise.resolve({ data: [] }),
     supabase.from("seo_performance_snapshots").select("*").eq("website_id", site.id).order("fetched_at", { ascending: false }).limit(2),
+    supabase.from("seo_gsc_snapshots").select("index_status, fetched_at").eq("website_id", site.id).order("fetched_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("seo_integrations").select("status, property_id").eq("website_id", site.id).eq("provider", "gsc").maybeSingle(),
   ]);
-  const s = (latest?.summary ?? {}) as { robots?: { found: boolean; sitemaps: string[]; crawlDelay: number | null }; sitemap?: { found: boolean; files: string[]; urls: number }; httpToHttps?: boolean | null; blockedByRobots?: number; indexablePages?: number };
+  const indexStatus = ((gsc?.index_status ?? []) as IndexStatus[]);
+  const s = (latest?.summary ?? {}) as { architecture?: { depth: Record<string, number>; topLinked: { url: string; inlinks: number }[]; parameterUrls: number }; robots?: { found: boolean; sitemaps: string[]; crawlDelay: number | null }; sitemap?: { found: boolean; files: string[]; urls: number }; httpToHttps?: boolean | null; blockedByRobots?: number; indexablePages?: number };
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -150,6 +154,49 @@ export async function TechnicalTab({ ctx }: TabProps) {
           })}
         </div>
       ) : <Empty>Not measured yet. PageSpeed Insights is a free official Google API (an API key raises the quota).</Empty>}
+      <SectionTitle>Google index status</SectionTitle>
+      {gscInt?.property_id ? (
+        indexStatus.length ? (
+          <>
+            <Table head={["URL", "Verdict", "Google coverage", "Page fetch", "Last crawl", "Google canonical"]}>
+              {indexStatus.map((r) => (
+                <tr key={r.url} className="border-t border-white/5">
+                  <Td className="max-w-xs truncate">{r.url}</Td>
+                  <Td>{r.error ? <span className="text-amber-300">Error</span> : r.verdict === "PASS" ? <span className="text-emerald-300">Indexed</span> : <span className="text-rose-300">{r.verdict ?? "—"}</span>}</Td>
+                  <Td>{r.error ?? r.coverage ?? "—"}</Td>
+                  <Td>{r.fetch ?? "—"}</Td>
+                  <Td>{r.lastCrawl ? fmtDateTime(r.lastCrawl) : "—"}</Td>
+                  <Td className="max-w-xs truncate">{r.googleCanonical && r.userCanonical && r.googleCanonical !== r.userCanonical ? <span className="text-amber-300">{r.googleCanonical} (differs from yours)</span> : r.googleCanonical ?? "—"}</Td>
+                </tr>
+              ))}
+            </Table>
+            <Source>Google Search Console URL Inspection API · {fmtDateTime(gsc!.fetched_at)} · homepage, sitemap pages without search impressions, then top pages</Source>
+          </>
+        ) : <Empty>Checked at the next Google sync (daily automation or the Search Console tab).</Empty>
+      ) : (
+        <NotConnected what="Google Search Console" websiteId={site.id} canManage={can.manage}>Index status comes only from Google. The crawler&apos;s own indexability checks are listed below.</NotConnected>
+      )}
+      <SectionTitle>Site architecture (latest audit)</SectionTitle>
+      {s.architecture ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card>
+            <p className="mb-2 font-semibold">Pages by clicks from the homepage</p>
+            <ul className="space-y-1 text-sm">
+              {["0", "1", "2", "3", "4+", "sitemap only"].filter((k) => s.architecture!.depth[k]).map((k) => (
+                <li key={k} className="flex justify-between"><span className="text-slate-400">{k === "sitemap only" ? "Only in sitemap (not linked)" : k === "0" ? "Homepage" : `${k} click${k === "1" ? "" : "s"}`}</span><span>{fmtNum(s.architecture!.depth[k])}</span></li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-slate-500">Important pages should be within 3 clicks. Parameter URLs crawled: {fmtNum(s.architecture.parameterUrls)}.</p>
+          </Card>
+          <Card>
+            <p className="mb-2 font-semibold">Most internally linked pages</p>
+            <ul className="space-y-1 text-sm">
+              {s.architecture.topLinked.map((t) => <li key={t.url} className="flex justify-between gap-3"><span className="truncate text-slate-400">{t.url}</span><span>{fmtNum(t.inlinks)}</span></li>)}
+            </ul>
+            <p className="mt-2 text-xs text-slate-500">These pages receive the most internal authority. Check they are the pages you most want to rank.</p>
+          </Card>
+        </div>
+      ) : <Empty>Run an audit to map the site architecture.</Empty>}
       <SectionTitle>Technical issues (latest audit)</SectionTitle>
       <IssueList issues={(issues ?? []) as IssueRow[]} websiteId={site.id} canEdit={can.analyst} back={`/seo/w/${site.id}/technical`} />
     </div>

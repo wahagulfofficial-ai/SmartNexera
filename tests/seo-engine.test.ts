@@ -5,7 +5,8 @@ import { parseRobots, isAllowed, blocksEverything } from "@/lib/seo/robots";
 import { extractPage, sitemapLocs, detectTechnology } from "@/lib/seo/html";
 import { isPrivateAddress, fetchUrl, normalizeUrl } from "@/lib/seo/net";
 import { crawlSite } from "@/lib/seo/crawler";
-import { analyzeCrawl, scoreIssues, penalty } from "@/lib/seo/analyze";
+import { analyzeCrawl, scoreIssues, penalty, analyzePerformance, architectureSummary } from "@/lib/seo/analyze";
+import { parseInspection, pickInspectionUrls } from "@/lib/seo/google";
 import { healthStatus } from "@/lib/seo/types";
 
 describe("robots.txt", () => {
@@ -120,6 +121,15 @@ describe("crawler + audit against a local test website", () => {
     expect(broken.urls).toEqual(expect.arrayContaining([`${base}/missing`, `${base}/gone`]));
     expect(broken.evidence).toContain("Linked from");
     expect(issues.find((i) => i.code === "redirect_chain")!.evidence).toContain("/old2");
+    const waste = issues.find((i) => i.code === "crawl_budget_waste");
+    expect(waste?.priority).toBe("high");
+    expect(waste!.urls).toEqual(expect.arrayContaining([`${base}/missing`, `${base}/old`]));
+    expect(waste!.urls).toContain(`${base}/dup2`);
+    expect(waste!.urls).not.toContain(`${base}/dup1`);
+    const arch = architectureSummary(crawl);
+    expect(arch.depth["0"]).toBe(1);
+    expect(arch.depth["sitemap only"]).toBe(1);
+    expect(arch.topLinked.length).toBeGreaterThan(0);
     const { score, breakdown } = scoreIssues(issues, crawl.pages.length);
     expect(score).toBeGreaterThanOrEqual(0);
     expect(score).toBeLessThan(80);
@@ -146,5 +156,39 @@ describe("scoring rules", () => {
     expect(healthStatus(60)).toBe("Needs Improvement");
     expect(healthStatus(10)).toBe("Critical");
     expect(healthStatus(null)).toBeNull();
+  });
+});
+
+describe("Core Web Vitals issues", () => {
+  const snap = (strategy: string, field: Record<string, number | null> | null, lab: Record<string, number | null>, perf: number) => ({
+    url: "https://example.com/", strategy, scores: { performance: perf }, lab_metrics: lab,
+    field_metrics: field ? Object.fromEntries(Object.entries(field).map(([k, v]) => [k, { p75: v, category: null }])) : null,
+  });
+  it("uses real-user data first and sets priority by severity", () => {
+    const issues = analyzePerformance([
+      snap("mobile", { lcp_ms: 4800, inp_ms: 150, cls: 0.05 }, { lcp_ms: 6000, cls: 0.3 }, 25),
+      snap("desktop", null, { lcp_ms: 1200, cls: 0.15 }, 90),
+    ]);
+    const by = Object.fromEntries(issues.map((i) => [i.code, i]));
+    expect(by.cwv_lcp.priority).toBe("high"); // poor for real users
+    expect(by.cwv_lcp.evidence).toContain("real users");
+    expect(by.cwv_inp).toBeUndefined(); // good
+    expect(by.cwv_cls.priority).toBe("low"); // only desktop lab needs improvement; mobile field is good
+    expect(by.low_mobile_performance.priority).toBe("high");
+  });
+  it("returns nothing without measurements", () => {
+    expect(analyzePerformance([])).toEqual([]);
+  });
+});
+
+describe("URL Inspection helpers", () => {
+  it("parses Google's index status", () => {
+    const r = parseInspection("https://a.com/x", { inspectionResult: { indexStatusResult: { verdict: "NEUTRAL", coverageState: "Crawled - currently not indexed", pageFetchState: "SUCCESSFUL", googleCanonical: "https://a.com/y", userCanonical: "https://a.com/x" } } });
+    expect(r).toMatchObject({ verdict: "NEUTRAL", coverage: "Crawled - currently not indexed", fetch: "SUCCESSFUL", googleCanonical: "https://a.com/y" });
+    expect(parseInspection("u", {}).verdict).toBeNull();
+  });
+  it("picks homepage, sitemap pages without impressions, then top pages, without duplicates", () => {
+    const urls = pickInspectionUrls("https://a.com/", ["https://a.com", "https://a.com/new", "https://a.com/top"], ["https://a.com/top", "https://a.com/b"], 4);
+    expect(urls).toEqual(["https://a.com/", "https://a.com/new", "https://a.com/top", "https://a.com/b"]);
   });
 });

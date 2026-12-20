@@ -324,6 +324,8 @@ create table if not exists public.seo_gsc_snapshots (
   by_date jsonb not null default '[]'::jsonb,
   by_appearance jsonb not null default '[]'::jsonb,
   by_query_page jsonb not null default '[]'::jsonb,
+  -- Google's index status for selected URLs (URL Inspection API)
+  index_status jsonb not null default '[]'::jsonb,
   fetched_at timestamptz not null default now()
 );
 create index if not exists seo_gsc_site_idx on public.seo_gsc_snapshots(website_id, fetched_at desc);
