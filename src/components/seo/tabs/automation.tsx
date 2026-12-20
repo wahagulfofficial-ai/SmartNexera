@@ -77,9 +77,9 @@ export async function ReportsTab({ ctx }: TabProps) {
           <p className="mb-3 font-semibold">Generate a report</p>
           <div className="flex flex-wrap gap-3">
             {(["daily", "weekly", "monthly"] as const).map((p) => <RunButton key={p} websiteId={site.id} job="report" params={{ kind: "seo", period: p }} label={`SEO report (${p})`} busyLabel="Building…" variant="ghost" />)}
-            <RunButton websiteId={site.id} job="report" params={{ kind: "security", period: "monthly" }} label="Security report (monthly)" busyLabel="Building…" variant="ghost" />
+            {(["daily", "weekly", "monthly"] as const).map((p) => <RunButton key={`s-${p}`} websiteId={site.id} job="report" params={{ kind: "security", period: p }} label={`Security report (${p})`} busyLabel="Building…" variant="ghost" />)}
           </div>
-          <p className="mt-2 text-xs text-slate-500">Each report records its period, data sources, generation date and any missing-data limitations. Weekly and monthly reports are also generated automatically.</p>
+          <p className="mt-2 text-xs text-slate-500">Each report records its period, data sources, generation date and any missing-data limitations. Daily, weekly and monthly reports are also generated automatically on the schedule set in the Automation tab (each one can be switched off there). Download any report as PDF or Excel.</p>
         </Card>
       )}
       {role === "client" && <p className="text-sm text-slate-400">Reports shared with you by {site.name}&apos;s SEO team.</p>}

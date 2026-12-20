@@ -25,6 +25,7 @@ export const AUTOMATION_TASKS: { key: string; schedule: Schedule; label: string;
   { key: "security_quick_check", schedule: "daily", label: "Critical security alerts, SSL expiry and unexpected changes", needs: "verified" },
   { key: "repo_security", schedule: "daily", label: "Exposed secrets and dependency alerts in the authorized repository", needs: "GitHub" },
   { key: "alerts_summary", schedule: "daily", label: "Notification summary of the day's warnings" },
+  { key: "daily_report", schedule: "daily", label: "Daily SEO and security reports (PDF and Excel)" },
   { key: "keyword_rankings", schedule: "weekly", label: "Keyword ranking report (position movers)", needs: "Search Console" },
   { key: "competitor_monitoring", schedule: "weekly", label: "Competitor monitoring (public pages, provider metrics)" },
   { key: "content_performance", schedule: "weekly", label: "Content performance (pages gaining and losing clicks)", needs: "Search Console" },
@@ -34,7 +35,7 @@ export const AUTOMATION_TASKS: { key: string; schedule: Schedule; label: string;
   { key: "keyword_opportunities", schedule: "weekly", label: "Keyword opportunities (positions 4-20)", needs: "Search Console" },
   { key: "recommendations", schedule: "weekly", label: "SEO improvement recommendations" },
   { key: "optimization_suggestions", schedule: "weekly", label: "Auto-optimization: metadata and heading drafts for weak pages (sent to Approvals; Mode B auto-approves the low-risk types you allow)", needs: "AI" },
-  { key: "weekly_report", schedule: "weekly", label: "Weekly SEO report" },
+  { key: "weekly_report", schedule: "weekly", label: "Weekly SEO and security reports" },
   { key: "full_audit", schedule: "monthly", label: "Full SEO audit", needs: "verified" },
   { key: "competitor_comparison", schedule: "monthly", label: "Competitor comparison" },
   { key: "traffic_analysis", schedule: "monthly", label: "Organic traffic analysis (month over month)", needs: "Google" },
@@ -278,7 +279,11 @@ export async function runAutomationForSite(siteId: string, now: Date, budgetMs: 
       const r = await optimizationSuggestions(db, site, 3);
       return { detail: r.pages ? `${r.created} change(s) proposed for ${r.pages} page(s): ${r.auto} auto-approved (controlled mode), ${r.created - r.auto} waiting for approval` : "no pages need metadata changes", data: r };
     }, 90_000);
-    await run("weekly", "weekly_report", async () => { await saveReport(db, site, "seo", "weekly", null); return "weekly SEO report generated"; });
+    await run("weekly", "weekly_report", async () => {
+      await saveReport(db, site, "seo", "weekly", null);
+      if (verified) await saveReport(db, site, "security", "weekly", null);
+      return `weekly SEO${verified ? " and security" : ""} report generated`;
+    });
   }
 
   if (due.monthly) {
@@ -328,6 +333,11 @@ export async function runAutomationForSite(siteId: string, now: Date, budgetMs: 
   }
 
   if (due.daily) {
+    await run("daily", "daily_report", async () => {
+      await saveReport(db, site, "seo", "daily", null);
+      if (verified) await saveReport(db, site, "security", "daily", null);
+      return `daily SEO${verified ? " and security" : ""} report generated`;
+    }, 15_000);
     await run("daily", "alerts_summary", async () => {
       const { data: rows } = await db.from("seo_automation_runs").select("task, status, detail").eq("website_id", site.id).gte("started_at", `${now.toISOString().slice(0, 10)}T00:00:00Z`).in("status", ["warning", "failed"]).neq("schedule", "manual");
       if (!rows?.length) return "nothing to report";
