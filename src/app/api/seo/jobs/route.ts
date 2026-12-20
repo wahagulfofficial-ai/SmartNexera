@@ -7,7 +7,8 @@ import { checkBacklinks, runPerformance, runSecurityAudit, runSeoAudit, syncGoog
 import { hostOf, profileAnalysis } from "@/lib/seo/backlinks";
 import { brandTerms } from "@/lib/seo/keywords";
 import { competitorKeywordRows } from "@/lib/seo/competitors";
-import { analyzeCompetitor, CONTENT_TYPE_GUIDE, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestLinkOpportunities, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
+import { complianceIssues } from "@/lib/seo/guardrails";
+import { aiConfigHint, analyzeCompetitor, CONTENT_TYPE_GUIDE, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestLinkOpportunities, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
 import { saveReport } from "@/lib/seo/automation";
 
 // Audits crawl politely (one page at a time with a delay) and AI drafts can take a minute or two.
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
   const { data: allowed } = await supabase.rpc("seo_can", { site: websiteId, cap: CAP[job] });
   if (!allowed) return NextResponse.json({ error: "You do not have permission for that on this website." }, { status: 403 });
   if (!rateLimit(`seo-job:${auth.user.id}`, 30, 60 * 60 * 1000).ok) return NextResponse.json({ error: "Hourly limit reached. Try again later." }, { status: 429 });
-  if (AI_JOBS.has(job) && !isAiConfigured()) return NextResponse.json({ error: "The AI needs ANTHROPIC_API_KEY in the server environment." }, { status: 503 });
+  if (AI_JOBS.has(job) && !isAiConfigured()) return NextResponse.json({ error: aiConfigHint() }, { status: 503 });
   const db = getServiceClient();
   if (!db) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY is not configured." }, { status: 503 });
   const { data: site } = await supabase.from("seo_websites").select("id, org_id").eq("id", websiteId).single();
@@ -82,6 +83,8 @@ export async function POST(request: Request) {
         const ctx = await websiteContext(supabase, websiteId);
         const brief = await generateContentBrief(ctx, { contentType: params.contentType || "blog_article", topic: params.topic || "", keyword: params.keyword || "", language: params.language || ctx.website?.primary_language || "en", notes: params.notes || "" });
         const { draft_markdown, ...rest } = brief;
+        const issues = complianceIssues(`${brief.title}\n${draft_markdown}`);
+        if (issues.length) throw new Error(`The draft broke the content rules and was not saved (${issues.join(" ")}). Please try again.`);
         const { error } = await supabase.from("seo_content").insert({
           website_id: websiteId, org_id: site.org_id, content_type: params.contentType || "blog_article", title: brief.title, target_keyword: brief.primary_keyword,
           language: params.language || "en", brief: rest, body: draft_markdown, ai_generated: true, created_by: auth.user.id,

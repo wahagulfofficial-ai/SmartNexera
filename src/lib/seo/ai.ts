@@ -1,5 +1,4 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DECISION_RULES, SPECIALISTS, specialistBrief } from "./agents";
 import { fetchUrl } from "./net";
@@ -9,8 +8,9 @@ import { observe } from "./competitors";
 import { BOT_TOKEN } from "./net";
 import { gscChanges, movers, type Row as GscRow, type Totals as GscTotals } from "./monitoring";
 
-export const SEO_MODEL = process.env.SEO_AI_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
-export const isAiConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
+import { structuredCall } from "./llm";
+import { withReason } from "./guardrails";
+export { aiConfigHint, isAiConfigured, SEO_MODEL } from "./llm";
 
 /* ------------------------- Website data context ------------------------- */
 
@@ -118,23 +118,7 @@ Common requests and how to answer them from the data:
 
 /* --------------------------- Structured calls --------------------------- */
 
-async function structured<T>(system: string, prompt: string, name: string, schema: Record<string, unknown>, maxTokens = 8000): Promise<T> {
-  const client = new Anthropic();
-  const res = await client.beta.messages.create({
-    model: SEO_MODEL,
-    max_tokens: maxTokens,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "medium" },
-    system: [{ type: "text", text: system }],
-    tools: [{ name, description: `Return the ${name.replace(/_/g, " ")}.`, input_schema: schema as Anthropic.Beta.BetaTool.InputSchema }],
-    tool_choice: { type: "tool", name },
-    messages: [{ role: "user", content: prompt }],
-  });
-  const block = res.content.find((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
-  if (!block) throw new Error("ai_no_result");
-  return block.input as T;
-}
+const structured = <T,>(system: string, prompt: string, name: string, schema: Record<string, unknown>, maxTokens = 8000) => structuredCall<T>(system, prompt, name, schema, maxTokens);
 
 const str = { type: "string" };
 const arr = (items: Record<string, unknown>) => ({ type: "array", items });
@@ -152,7 +136,7 @@ export type Strategy = {
 
 export async function generateStrategy(ctx: WebsiteContext): Promise<Strategy> {
   const today = new Date().toISOString().slice(0, 10);
-  return structured<Strategy>(
+  const plan = await structured<Strategy>(
     managerSystemPrompt(today),
     `Create a personalized 90-day SEO strategy for this website, based only on its data below. Structure: Month 1 (technical audit and high-priority fixes, Google integrations, keyword research, competitor analysis, optimize important pages), Month 2 (approved content, internal linking, service/product pages, local SEO if relevant, legitimate backlink opportunities), Month 3 (analyze ranking and traffic changes, improve underperforming content, new keyword opportunities, competitor review, conversion opportunities, prepare the next 90 days). Adjust to the real condition of the website. 4 to 8 tasks per month. KPIs must use baselines only from measured data (or "not available").\n\n<website_data>\n${JSON.stringify(ctx).slice(0, 150_000)}\n</website_data>`,
     "seo_strategy",
@@ -164,6 +148,9 @@ export async function generateStrategy(ctx: WebsiteContext): Promise<Strategy> {
     }),
     12000,
   );
+  // Rules 5 and 15: tasks need a reason, and each month lists the highest-impact work first.
+  const rank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  return { ...plan, months: (plan.months ?? []).map((m) => ({ ...m, tasks: withReason(m.tasks, "why").sort((a, b) => (rank[a.priority] ?? 4) - (rank[b.priority] ?? 4)) })) };
 }
 
 /* ----------------------------- Content brief ----------------------------- */
@@ -229,7 +216,7 @@ export async function suggestKeywords(ctx: WebsiteContext, language: string, cou
     "keyword_ideas",
     obj({ ideas: arr(obj({ keyword: str, intent: { type: "string", enum: ["informational", "commercial", "navigational", "transactional"] }, cluster: str, target_url: str, priority: prio, why: str })) }),
   );
-  return r.ideas;
+  return withReason(r.ideas, "why");
 }
 
 /* ----------------------- On-page recommendations ----------------------- */
@@ -244,7 +231,7 @@ export async function suggestPageChanges(ctx: WebsiteContext, page: { url: strin
     "page_suggestions",
     obj({ suggestions: arr(obj({ change_type: { type: "string", enum: ["meta_title", "meta_description", "heading"] }, before: str, after: str, reason: str })) }),
   );
-  return r.suggestions;
+  return withReason(r.suggestions, "reason");
 }
 
 /* -------------------------- Competitor analysis -------------------------- */
@@ -300,5 +287,5 @@ export async function suggestLinkOpportunities(ctx: WebsiteContext, profile: unk
     "link_opportunities",
     obj({ opportunities: arr(obj({ kind: { type: "string", enum: [...LINK_KINDS] }, title: str, target: str, why: str, approach: str, priority: prio })) }),
   );
-  return r.opportunities;
+  return withReason(r.opportunities, "why");
 }

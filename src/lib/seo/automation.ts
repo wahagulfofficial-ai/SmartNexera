@@ -275,7 +275,7 @@ export async function runAutomationForSite(siteId: string, now: Date, budgetMs: 
       return { detail: top.length ? `${top.length} priority recommendations sent` : "no open issues", data: top };
     });
     await run("weekly", "optimization_suggestions", async () => {
-      if (!isAiConfigured()) return "skipped: ANTHROPIC_API_KEY not configured";
+      if (!isAiConfigured()) return "skipped: AI provider not configured";
       const r = await optimizationSuggestions(db, site, 3);
       return { detail: r.pages ? `${r.created} change(s) proposed for ${r.pages} page(s): ${r.auto} auto-approved (controlled mode), ${r.created - r.auto} waiting for approval` : "no pages need metadata changes", data: r };
     }, 90_000);
@@ -316,7 +316,7 @@ export async function runAutomationForSite(siteId: string, now: Date, budgetMs: 
       return { detail: parts.join("; "), data };
     });
     await run("monthly", "strategy_update", async () => {
-      if (!isAiConfigured()) return "skipped: ANTHROPIC_API_KEY not configured";
+      if (!isAiConfigured()) return "skipped: AI provider not configured";
       const ctx = await websiteContext(db, site.id);
       const plan = await generateStrategy(ctx);
       await db.from("seo_strategies").insert({ org_id: site.org_id, website_id: site.id, plan, model: SEO_MODEL, created_by: null });

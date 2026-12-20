@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireSeoUser, ORG_COOKIE } from "@/lib/seo/context";
+import { requireOrg, requireSeoUser, ORG_COOKIE } from "@/lib/seo/context";
 import { verifyWebsite as runVerify, setIntegration, saveProviderKey, deleteProviderKey, syncProviders, importCrawlExport, syncRepoSecurity } from "@/lib/seo/jobs";
 import { REPO_RE } from "@/lib/seo/repo-security";
 import { PROVIDERS, type KeyProvider } from "@/lib/seo/providers";
@@ -60,6 +60,20 @@ export async function createOrganization(fd: FormData) {
   if (error) back("/seo/onboarding", { error: code(error) });
   (await cookies()).set(ORG_COOKIE, String(data), { httpOnly: true, sameSite: "lax", secure: true, path: "/seo", maxAge: 60 * 60 * 24 * 365 });
   redirect("/seo/websites/new");
+}
+
+/** Owner turns "require MFA for every member" on or off. Enabling needs the owner's own session at aal2. */
+export async function setRequireMfa(fd: FormData) {
+  const { supabase, org } = await requireOrg();
+  if (org.role !== "owner") back("/seo/team", { error: "Only the owner can change this." });
+  const on = str(fd, "require") === "1";
+  if (on) {
+    const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (data?.currentLevel !== "aal2") back("/seo/team", { error: "Turn on two-factor authentication for your own account first (Account security), then sign in with it." });
+  }
+  const { error } = await supabase.from("seo_organizations").update({ require_mfa: on }).eq("id", org.id);
+  if (error) back("/seo/team", { error: code(error) });
+  back("/seo/team", { saved: "1" });
 }
 
 export async function switchOrg(fd: FormData) {

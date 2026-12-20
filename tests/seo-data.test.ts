@@ -169,7 +169,7 @@ describe("AI agent rules", () => {
     expect(SPECIALISTS.map((s) => s.id)).toEqual(["technical", "keyword", "onpage", "content", "competitor", "offpage", "local", "international", "security"]);
     expect(DECISION_RULES).toMatch(/Never fabricate rankings, traffic, backlinks, search volumes/);
     expect(DECISION_RULES).toMatch(/Never promise or guarantee rankings/);
-    expect(DECISION_RULES).toMatch(/Never mention or mix in other websites/);
+    expect(DECISION_RULES).toMatch(/Use only the selected website.s data/);
     expect(SPECIALISTS.find((s) => s.id === "keyword")!.rules.join(" ")).toMatch(/Never invent search volume/);
   });
 });

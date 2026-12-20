@@ -24,6 +24,8 @@ create extension if not exists pgcrypto;
 create table if not exists public.seo_organizations (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(name) between 2 and 120),
+  -- When on, every member must sign in with a second factor (aal2) to reach any data.
+  require_mfa boolean not null default false,
   created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -621,10 +623,27 @@ create index if not exists seo_activity_org_idx on public.seo_activity_log(org_i
 /* Access helpers                                                     */
 /* ------------------------------------------------------------------ */
 
-create or replace function public.seo_org_role(org uuid)
+-- Membership without the MFA gate: only used to show a member which organizations
+-- they belong to (and that they must finish signing in with their second factor).
+create or replace function public.seo_org_role_raw(org uuid)
 returns text language sql stable security definer set search_path = public as $$
   select role from public.seo_members
   where org_id = org and user_id = auth.uid() and status = 'active';
+$$;
+
+-- MFA gate (database-enforced): a user who has a verified second factor, or whose
+-- organization requires MFA, gets no data access until the session is aal2.
+create or replace function public.seo_mfa_ok(org uuid)
+returns boolean language sql stable security definer set search_path = public, auth as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+      or (not exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status::text = 'verified')
+          and not coalesce((select o.require_mfa from public.seo_organizations o where o.id = org), false));
+$$;
+
+create or replace function public.seo_org_role(org uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select role from public.seo_members
+  where org_id = org and user_id = auth.uid() and status = 'active' and public.seo_mfa_ok(org);
 $$;
 
 -- The caller's role on one website: owners see every website of their
@@ -634,7 +653,7 @@ returns text language sql stable security definer set search_path = public as $$
   select m.role
   from public.seo_websites w
   join public.seo_members m on m.org_id = w.org_id and m.user_id = auth.uid() and m.status = 'active'
-  where w.id = site
+  where w.id = site and public.seo_mfa_ok(w.org_id)
     and (m.role = 'owner'
          or exists (select 1 from public.seo_website_access a where a.website_id = w.id and a.member_id = m.id));
 $$;
@@ -655,6 +674,10 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 
 revoke all on function public.seo_org_role(uuid) from public;
+revoke all on function public.seo_org_role_raw(uuid) from public;
+revoke all on function public.seo_mfa_ok(uuid) from public;
+grant execute on function public.seo_org_role_raw(uuid) to authenticated, service_role;
+grant execute on function public.seo_mfa_ok(uuid) to authenticated, service_role;
 revoke all on function public.seo_site_role(uuid) from public;
 revoke all on function public.seo_can(uuid, text) from public;
 grant execute on function public.seo_org_role(uuid) to authenticated, service_role;
@@ -974,11 +997,11 @@ revoke insert, update, delete on public.seo_activity_log from authenticated;
 
 -- Organizations and members
 create policy "members read org" on public.seo_organizations for select to authenticated
-  using (public.seo_org_role(id) is not null or public.is_admin());
+  using (public.seo_org_role_raw(id) is not null or public.is_admin());
 create policy "owner renames org" on public.seo_organizations for update to authenticated
   using (public.seo_org_role(id) = 'owner') with check (public.seo_org_role(id) = 'owner');
 create policy "members read members" on public.seo_members for select to authenticated
-  using (public.seo_org_role(org_id) is not null or public.is_admin());
+  using (public.seo_org_role(org_id) is not null or user_id = auth.uid() or public.is_admin());
 create policy "members read access" on public.seo_website_access for select to authenticated
   using (public.seo_org_role(org_id) is not null);
 

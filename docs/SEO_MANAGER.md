@@ -32,7 +32,7 @@ It never promises rankings. It works from each website's real data and labels an
 | Competitors per website; comparison dashboard (your homepage vs each competitor, measured the same way: content depth, headings, schema, local signals, hreflang, sitemap size and sections, technical basics, security headers, speed); provider metrics (authority, referring domains, backlinks, organic keywords and traffic) can be recorded with their source and are always labeled estimates; AI comparison, opportunities and keyword gaps (respects robots.txt) | Done | Competitors tab |
 | Content quality checks on every draft (12 required elements, stuffing, headings, open fact checks, doorway-style near duplicates) and format rules per content type | Done | Content Manager tab |
 | Backlinks: manual entry and CSV/TSV import; weekly live check of each linking page (respects robots.txt) for new/lost links, anchor and rel; profile analysis (anchor mix, rel mix, top domains) and suspicious-pattern flags (over-optimized anchors, concentration, spikes, spam); link reclaim for links to broken pages; competitor link intersect from pasted provider exports; AI link-building opportunities (industry sites, directories, digital PR, broken-link, resource pages). Every outreach is an approval request and outreach is a high-risk type that can never be auto-approved | Done (no provider) | Backlinks tab |
-| AI Senior SEO Manager with 9 specialist agents (technical, keyword, on-page, content, competitor, off-page, local, international, security) and the 16 decision rules | Done | `src/lib/seo/agents.ts`, `ai.ts` |
+| AI Senior SEO Manager with 9 specialist agents (technical, keyword, on-page, content, competitor, off-page, local, international, security), each a separate module with its own focus and rules; the brief's 15 AI decision-making rules in order (plus website isolation and prompt-injection rules) in every agent prompt and the chat; code-level guardrails: recommendations without a reason are dropped (strategy tasks, keyword ideas, page suggestions, link opportunities), strategy tasks are ordered by priority, drafts and approval requests that guarantee rankings or propose paid links, PBNs, link schemes, cloaking, doorway pages, keyword stuffing or fake reviews are refused, and a chat reply that does is flagged | Done | `src/lib/seo/agents.ts`, `guardrails.ts`, `ai.ts` |
 | AI SEO chat assistant per website: private per user; answers only from the selected website's data (audit, keywords, Search Console with week-over-week movers, GA4, competitors, backlinks and provider estimates, security audit and alerts, locations, strategy, reports); a second website is read only when the user picks it under "Compare with" (same organization, view access, kept labeled and separate, never used for changes); the 14 example questions from the brief as one-click starters in English, Arabic, Urdu and Hindi; reply language Auto or chosen (11 languages, RTL aware); tools: draft content, send changes to Approvals, add a competitor the user agrees to, generate the weekly/monthly SEO or security report (owner/manager). It never edits the website and cannot browse the web, so competitor suggestions are labeled candidates | Done | AI Assistant tab, `/api/seo/chat` |
 | AI 90-day strategy (Month 1/2/3, tasks with specialist, priority, effort, evidence; KPIs with measured baselines only; data limitations) | Done | Overview tab |
 | AI content brief + full draft with all 9 required elements and fact-check flags | Done | Content Manager tab |
@@ -101,12 +101,29 @@ Code:
 | `src/lib/seo/security.ts` | passive security auditor |
 | `src/lib/seo/pagespeed.ts` | PageSpeed Insights |
 | `src/lib/seo/google.ts`, `crypto.ts` | Google OAuth/APIs, AES-256-GCM token encryption, signed OAuth state |
-| `src/lib/seo/agents.ts`, `ai.ts` | specialist agents, decision rules, website context, AI generators |
+| `src/lib/seo/agents.ts`, `ai.ts`, `guardrails.ts` | specialist agents, decision rules, website context, AI generators, rule checks |
+| `src/lib/seo/llm.ts` | interchangeable AI provider (Anthropic Claude by default, or any OpenAI-compatible API via `SEO_AI_PROVIDER=openai`) |
 | `src/lib/seo/jobs.ts`, `automation.ts` | jobs that write results; daily/weekly/monthly scheduler |
 | `src/lib/seo/report.ts`, `report-files.ts`, `xlsx.ts` | report data, PDF (pdf-lib), Excel (jszip) |
 | `src/app/seo/actions.ts` | server actions (each checks the capability in the database first) |
 | `supabase/migrations/20261220000001_seo_manager.sql` | schema, triggers, RPCs, RLS |
 | `supabase/tests/seo.test.sql`, `tests/seo-*.test.ts` | isolation/permission tests, engine tests |
+
+### Technology
+
+| Brief | Used | Notes |
+| --- | --- | --- |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 | the existing SmartNexera stack |
+| Backend | Next.js server actions and route handlers on Node.js | every write re-checks permissions in the database |
+| Database | PostgreSQL on Supabase, one migration, Row Level Security | see below |
+| Authentication | Supabase Auth with TOTP MFA | a user with an authenticator must enter its code at sign-in (`/seo/mfa`); owners can require MFA for every member; the database refuses data access to a session that is not aal2 when MFA applies |
+| AI | Claude API by default, interchangeable | `SEO_AI_PROVIDER`, `SEO_AI_MODEL`, `SEO_AI_API_KEY`, `SEO_AI_BASE_URL`; agents only call `structuredCall` / `toolChat` |
+| SEO data | official Google APIs; Bing, Ahrefs, SEMrush, Moz APIs with the owner's keys; Screaming Frog exports | keys are encrypted per website |
+| Scheduling | Vercel Cron to `/api/seo/cron`, protected by `CRON_SECRET` | per-website schedules and task switches |
+| Reporting | PDF (pdf-lib) and Excel (generated XLSX) | |
+| Hosting | Vercel | |
+
+Nothing is hardcoded: credentials, API keys and the app URL come from environment variables (`.env.example`), and every website's URL, business details, keywords and provider keys are stored per website in the database.
 
 ### Database
 

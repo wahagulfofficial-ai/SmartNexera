@@ -269,5 +269,42 @@ begin
   assert bad is null, 'missing tenant or website id: ' || coalesce(bad, '');
 end $$;
 
+-- 7. MFA gate ------------------------------------------------------------------
+-- Manager B enrols a second factor: until the session is aal2 they reach no data.
+select pg_temp.as_service();
+insert into auth.mfa_factors (user_id, status) values ('51000000-0000-0000-0000-00000000000b', 'verified');
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000b');
+do $$ begin
+  assert public.seo_site_role(pg_temp.id('siteA1')) is null, 'aal1 session with a verified factor has no site role';
+  assert (select count(*) from public.seo_websites) = 0, 'no websites before the second factor';
+  assert (select count(*) from public.seo_members where user_id = '51000000-0000-0000-0000-00000000000b') = 1, 'own membership stays visible';
+end $$;
+select set_config('request.jwt.claims', '{"aal":"aal2"}', false);
+do $$ begin
+  assert public.seo_site_role(pg_temp.id('siteA1')) = 'seo_manager', 'aal2 session restores access';
+end $$;
+select set_config('request.jwt.claims', '', false);
+
+-- Org A requires MFA: the editor (no factor) loses access; the owner without a factor too.
+select pg_temp.as_service();
+update public.seo_organizations set require_mfa = true where id = pg_temp.id('orgA');
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000c');
+do $$ begin
+  assert public.seo_site_role(pg_temp.id('siteA1')) is null, 'org requires MFA: aal1 has no access';
+  assert (select count(*) from public.seo_organizations where id = pg_temp.id('orgA')) = 1, 'the member can still see the org (to be sent to MFA setup)';
+end $$;
+select set_config('request.jwt.claims', '{"aal":"aal2"}', false);
+do $$ begin
+  assert public.seo_site_role(pg_temp.id('siteA1')) = 'content_editor', 'aal2 satisfies the org rule';
+end $$;
+select set_config('request.jwt.claims', '', false);
+select pg_temp.as_user('52000000-0000-0000-0000-00000000000a');
+do $$ begin
+  assert public.seo_org_role(pg_temp.id('orgB')) = 'owner', 'other organizations are not affected';
+end $$;
+select pg_temp.as_service();
+update public.seo_organizations set require_mfa = false where id = pg_temp.id('orgA');
+delete from auth.mfa_factors;
+
 select pg_temp.as_service();
 \echo 'seo.test.sql: all assertions passed'

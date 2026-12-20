@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireOrg } from "@/lib/seo/context";
 import { ROLE_LABELS, type SeoRole } from "@/lib/seo/types";
 import { Card, Field, Flash, PageHeader, SubmitButton, Table, Td, inputClass } from "@/components/seo/ui";
-import { addMember, setWebsiteAccess, updateMember } from "../../actions";
+import { addMember, setRequireMfa, setWebsiteAccess, updateMember } from "../../actions";
 
 export const metadata: Metadata = { title: "Team & access" };
 
@@ -76,6 +76,11 @@ export default async function TeamPage({ searchParams }: PageProps<"/seo/team">)
           </Card>
         </div>
         <div className="space-y-6">
+          <Card>
+            <h2 className="mb-2 font-semibold">Two-factor authentication</h2>
+            <p className="mb-3 text-sm text-slate-400">{org.require_mfa ? "Required: every member must sign in with an authenticator app before seeing any data." : "Optional: members who set up an authenticator app must use it; others sign in with a password only."} The database enforces this, not only this screen.</p>
+            <form action={setRequireMfa}><input type="hidden" name="require" value={org.require_mfa ? "0" : "1"} /><SubmitButton>{org.require_mfa ? "Make optional" : "Require for all members"}</SubmitButton></form>
+          </Card>
           <Card>
             <h2 className="mb-3 font-semibold">Add a member</h2>
             <form action={addMember} className="space-y-3">

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
 type Factor = { id: string; friendly_name?: string; status: string };
 
 /** Authenticator-app (TOTP) two-factor authentication through Supabase Auth MFA. */
-export function MfaSetup() {
+export function MfaSetup({ onDone }: { onDone?: () => void } = {}) {
   const [supabase] = useState(getBrowserClient);
   const [factors, setFactors] = useState<Factor[]>([]);
   const [enroll, setEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null);
@@ -44,6 +45,7 @@ export function MfaSetup() {
     setCode("");
     setMsg("Two-factor authentication is on.");
     load();
+    onDone?.();
   }
 
   async function remove(id: string) {
@@ -85,4 +87,44 @@ export function MfaSetup() {
       {msg && <p className="text-cyan">{msg}</p>}
     </div>
   );
+}
+
+/** Second step of sign-in: enter the code from the authenticator app (raises the session to aal2). */
+export function MfaChallenge({ onDone }: { onDone: () => void }) {
+  const [supabase] = useState(getBrowserClient);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    const { data } = await supabase.auth.mfa.listFactors();
+    const factor = data?.totp?.find((f) => f.status === "verified");
+    if (!factor) { setBusy(false); return setMsg("No authenticator is set up on this account."); }
+    const ch = await supabase.auth.mfa.challenge({ factorId: factor.id });
+    if (ch.error) { setBusy(false); return setMsg(ch.error.message); }
+    const v = await supabase.auth.mfa.verify({ factorId: factor.id, challengeId: ch.data.id, code: code.trim() });
+    setBusy(false);
+    if (v.error) return setMsg("That code did not match. Check the time on your phone and try again.");
+    onDone();
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3 text-sm">
+      <label className="block">Code from your authenticator app
+        <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" autoFocus className="mt-1 block w-40 rounded-lg border border-white/10 bg-navy px-3 py-2 text-lg tracking-widest" />
+      </label>
+      <button type="submit" disabled={busy || code.trim().length < 6} className="rounded-lg bg-brand px-4 py-2 font-semibold hover:bg-brand-600 disabled:opacity-50">{busy ? "Checking…" : "Continue"}</button>
+      {msg && <p className="text-red-300">{msg}</p>}
+    </form>
+  );
+}
+
+/** Client wrapper for the MFA step page: challenge when a factor exists, otherwise set one up. */
+export function MfaGate({ hasFactor }: { hasFactor: boolean }) {
+  const router = useRouter();
+  const done = () => { router.replace("/seo"); router.refresh(); };
+  return hasFactor ? <MfaChallenge onDone={done} /> : <MfaSetup onDone={done} />;
 }
