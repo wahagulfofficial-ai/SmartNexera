@@ -4,7 +4,7 @@ import { getServerClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { runPerformance, runSecurityAudit, runSeoAudit, syncGoogle } from "@/lib/seo/jobs";
-import { analyzeCompetitor, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
+import { analyzeCompetitor, CONTENT_TYPE_GUIDE, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
 import { saveReport } from "@/lib/seo/automation";
 
 // Audits crawl politely (one page at a time with a delay) and AI drafts can take a minute or two.
@@ -74,6 +74,7 @@ export async function POST(request: Request) {
         break;
       }
       case "content_brief": {
+        if (params.contentType && !(params.contentType in CONTENT_TYPE_GUIDE)) throw new Error("Unknown content type.");
         const ctx = await websiteContext(supabase, websiteId);
         const brief = await generateContentBrief(ctx, { contentType: params.contentType || "blog_article", topic: params.topic || "", keyword: params.keyword || "", language: params.language || ctx.website?.primary_language || "en", notes: params.notes || "" });
         const { draft_markdown, ...rest } = brief;

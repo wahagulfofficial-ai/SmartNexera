@@ -334,7 +334,7 @@ export async function updateBacklink(fd: FormData) {
 
 /* ------------------------------- Content ------------------------------- */
 
-const CONTENT_TYPES = ["service_page", "product_description", "blog_article", "industry_guide", "landing_page", "location_page", "faq", "comparison", "other"];
+const CONTENT_TYPES = ["service_page", "product_description", "blog_article", "industry_guide", "landing_page", "location_page", "faq", "comparison", "educational", "other"];
 
 export async function saveContent(fd: FormData) {
   const id = str(fd, "website");

@@ -275,7 +275,7 @@ create table if not exists public.seo_content (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references public.seo_organizations(id) on delete cascade,
   website_id uuid not null references public.seo_websites(id) on delete cascade,
-  content_type text not null check (content_type in ('service_page', 'product_description', 'blog_article', 'industry_guide', 'landing_page', 'location_page', 'faq', 'comparison', 'other')),
+  content_type text not null check (content_type in ('service_page', 'product_description', 'blog_article', 'industry_guide', 'landing_page', 'location_page', 'faq', 'comparison', 'educational', 'other')),
   title text not null,
   target_keyword text,
   language text not null default 'en',

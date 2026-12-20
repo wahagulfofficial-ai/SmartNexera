@@ -141,12 +141,26 @@ export type ContentBrief = {
   fact_check_notes: string[];
 };
 
+/** Extra rules per content type, so each format is useful rather than generic. */
+export const CONTENT_TYPE_GUIDE: Record<string, string> = {
+  service_page: "Explain who the service is for, the problem it solves, what is included, the process, proof the business actually has (only facts from the website data) and a clear next step.",
+  product_description: "Lead with the main benefit, then concrete specifications and use cases from the website data. Concise, scannable. No invented specs, prices or ratings.",
+  blog_article: "Answer the reader's question early, then go deeper with examples and practical steps.",
+  industry_guide: "Comprehensive and structured: definitions, how it works, options, costs or factors to consider, mistakes to avoid. Cite authoritative sources by name.",
+  landing_page: "One goal and one audience. Benefits, objections answered, trust signals that exist, one primary call to action.",
+  location_page: "Only write it if the business genuinely serves this location. Include real local details (service area, address or local team if the website data has them, local needs). Never a copy of another location page with the place name swapped; that is a doorway page.",
+  faq: "Real questions customers ask, each answered directly in 2-4 sentences first, then detail. Suggest FAQPage schema only if the answers are visible on the page.",
+  comparison: "Fair and accurate: compare on clear criteria, state when a competitor option is better for some users, no false or unverifiable claims about competitors.",
+  educational: "Teach the concept step by step for beginners, with examples, simple definitions and a summary.",
+  other: "Follow the team's notes.",
+};
+
 export async function generateContentBrief(ctx: WebsiteContext, input: { contentType: string; topic: string; keyword: string; language: string; notes: string }): Promise<ContentBrief> {
   const content = SPECIALISTS.find((s) => s.id === "content")!;
   const pages = (ctx.search_console?.top_pages ?? []).map((p) => (p as { keys: string[] }).keys[0]).slice(0, 30);
   return structured<ContentBrief>(
     `You are the ${content.name} of the SmartNexera SEO platform. ${content.focus}\nRules: ${content.rules.join(" ")}\n\n${DECISION_RULES}`,
-    `Write a content brief AND a full first draft (in ${input.language}) for this website.\nContent type: ${input.contentType}\nTopic: ${input.topic}\nTarget keyword: ${input.keyword || "(choose the best fit from the website data)"}\nNotes from the team: ${input.notes || "none"}\nKnown pages for internal links: ${pages.join(", ") || "use the website URL and audit pages"}\nOnly reference external sources you are confident exist (official bodies, standards, well-known publications) and describe them; do not invent URLs or statistics.\n\n<website_data>\n${JSON.stringify({ website: ctx.website, keywords: ctx.keywords.slice(0, 40), competitors: ctx.competitors, content: ctx.content }).slice(0, 60_000)}\n</website_data>`,
+    `Write a content brief AND a full first draft (in ${input.language}) for this website.\nContent type: ${input.contentType}\nFormat rules for this type: ${CONTENT_TYPE_GUIDE[input.contentType] ?? CONTENT_TYPE_GUIDE.other}\nThe draft is Markdown with exactly one H1 (#), H2 (##) sections and H3 (###) sub-sections, a FAQ section, and the call to action at the end. Use the primary keyword in the H1 and the first paragraph, then variants; never stuff keywords.\nTopic: ${input.topic}\nTarget keyword: ${input.keyword || "(choose the best fit from the website data)"}\nNotes from the team: ${input.notes || "none"}\nKnown pages for internal links: ${pages.join(", ") || "use the website URL and audit pages"}\nOnly reference external sources you are confident exist (official bodies, standards, well-known publications) and describe them; do not invent URLs or statistics.\n\n<website_data>\n${JSON.stringify({ website: ctx.website, keywords: ctx.keywords.slice(0, 40), competitors: ctx.competitors, content: ctx.content }).slice(0, 60_000)}\n</website_data>`,
     "content_brief",
     obj({
       title: str, search_intent: { type: "string", enum: ["informational", "commercial", "navigational", "transactional"] }, primary_keyword: str, secondary_keywords: arr(str),

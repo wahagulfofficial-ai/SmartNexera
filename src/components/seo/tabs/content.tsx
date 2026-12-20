@@ -3,10 +3,11 @@ import type { TabProps } from "@/lib/seo/tabs";
 import { fmtDateTime } from "@/lib/seo/context";
 import type { ContentBrief } from "@/lib/seo/ai";
 import { requestPublish, saveContent } from "@/app/seo/actions";
+import { checkContent } from "@/lib/seo/content-quality";
 import { RunButton } from "../run-button";
 import { Card, Empty, Field, SectionTitle, SubmitButton, Table, Td, inputClass } from "../ui";
 
-const TYPES: [string, string][] = [["service_page", "Service page"], ["product_description", "Product description"], ["blog_article", "Blog article"], ["industry_guide", "Industry guide"], ["landing_page", "Landing page"], ["location_page", "Location page"], ["faq", "FAQ"], ["comparison", "Comparison article"], ["other", "Other"]];
+const TYPES: [string, string][] = [["service_page", "Service page"], ["product_description", "Product description"], ["blog_article", "Blog article"], ["industry_guide", "Industry guide"], ["landing_page", "Landing page"], ["location_page", "Location page"], ["faq", "FAQ"], ["comparison", "Comparison article"], ["educational", "Educational content"], ["other", "Other"]];
 
 export async function ContentTab({ ctx, sp }: TabProps) {
   const { supabase, site, can } = ctx;
@@ -17,6 +18,10 @@ export async function ContentTab({ ctx, sp }: TabProps) {
     supabase.from("seo_gsc_snapshots").select("by_page").eq("website_id", site.id).order("fetched_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const brief = (current?.brief ?? {}) as Partial<ContentBrief>;
+  const { data: others } = current
+    ? await supabase.from("seo_content").select("title, body").eq("website_id", site.id).neq("id", current.id).order("updated_at", { ascending: false }).limit(60)
+    : { data: [] as { title: string; body: string | null }[] };
+  const checks = current ? checkContent(current.body ?? "", brief, current.target_keyword, (others ?? []).map((o) => ({ title: o.title, body: o.body ?? "" }))) : [];
   const base = `/seo/w/${site.id}/content`;
   return (
     <div className="space-y-6">
@@ -45,6 +50,21 @@ export async function ContentTab({ ctx, sp }: TabProps) {
               </form>
             )}
           </Card>
+          <div className="space-y-6">
+          {current && (
+            <Card>
+              <h2 className="mb-2 font-semibold">Quality checks</h2>
+              <ul className="space-y-2 text-sm">
+                {checks.map((c) => (
+                  <li key={c.label}>
+                    <span className={c.ok ? "text-emerald-300" : c.severity === "high" ? "text-rose-300" : "text-amber-200"}>{c.ok ? "✓" : "!"} {c.label}</span>
+                    <p className="text-xs text-slate-400">{c.detail}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-slate-500">Checked on the saved version. Content must be original, accurate and written for people: no doorway pages, keyword stuffing, fake reviews or misleading claims.</p>
+            </Card>
+          )}
           {current && Object.keys(brief).length > 0 && (
             <Card>
               <h2 className="mb-2 font-semibold">SEO brief</h2>
@@ -64,6 +84,7 @@ export async function ContentTab({ ctx, sp }: TabProps) {
               </dl>
             </Card>
           )}
+          </div>
         </div>
       ) : (
         <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
