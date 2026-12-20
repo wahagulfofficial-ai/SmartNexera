@@ -1,0 +1,243 @@
+# SmartNexera AI SEO Manager (multi-website)
+
+A multi-organization, multi-website SEO and website-security platform inside the SmartNexera app, at **`/seo`**. One owner (or agency) manages any number of websites from one dashboard. Every website has its own settings, keywords, competitors, Google connections, audits, reports and history, isolated in the database.
+
+It never promises rankings. It works from each website's real data and labels anything that is missing, estimated or not connected.
+
+---
+
+## 1. What is built
+
+| Area | Status | Where |
+| --- | --- | --- |
+| Organizations, website registration (all fields from the brief), website switcher | Done | `/seo`, `/seo/websites/new` |
+| Ownership verification (meta tag, DNS TXT, or owner access in Search Console) before any crawl or scan | Done | Overview tab |
+| Technology detection (WordPress, Shopify, Next.js, React, Wix, Webflow, Drupal, hosting/CDN hints) | Done | on verification and every audit |
+| SEO crawler: robots.txt (rules + Crawl-delay), XML sitemaps (and indexes), one page at a time, page limit and delay per website, SSRF protection | Done | `src/lib/seo/crawler.ts`, `net.ts`, `robots.ts` |
+| Technical SEO agent: 4xx/5xx with linking pages, redirect chains and loops, internal redirects, HTTPS redirect, mixed content, noindex, canonicals, duplicate content, orphan pages, sitemap URLs that are not indexable, click depth, viewport, server response time, JSON-LD presence and validity, broken external links, robots-blocked links, crawl budget (parameter URLs, wasted crawl share, high Crawl-delay), weakly linked pages, site architecture summary (click depth, most linked pages), Core Web Vitals issues from PageSpeed (real-user data first), Google index status for key URLs (URL Inspection API) | Done | `analyze.ts`, Technical SEO tab |
+| On-page agent: titles, descriptions (missing, length, duplicates), H1, H2/H3 structure, image alt, image format/dimensions/lazy loading, internal links (dead ends, generic anchors), external links, breadcrumbs, keyword placement for mapped keywords, Open Graph, URL structure, html lang, page-by-page table with recommended fixes per page | Done | SEO Audit tab |
+| Content agent checks: thin content, readability (average sentence length) | Done | |
+| International agent: hreflang presence, codes, self-reference, x-default, reciprocity, html lang per page | Done | International SEO tab |
+| Local agent: LocalBusiness schema, phone (NAP) on the website | Done | Local SEO tab |
+| SEO health score with documented rules, statuses Excellent / Good / Needs Improvement / Critical, priority labels Critical / High / Medium / Low | Done | see section 6 |
+| PageSpeed Insights (mobile + desktop): Lighthouse scores, lab metrics, real-user Core Web Vitals (CrUX) with Google thresholds | Done | Technical SEO tab |
+| Google OAuth (read-only scopes), per-website encrypted tokens, automatic Search Console property match, GA4 property picker, disconnect + revoke | Done | Settings tab |
+| Search Console data: clicks, impressions, CTR, position, queries, pages, countries, devices, search appearance, 7-vs-7-day comparison | Done | Search Console tab |
+| GA4 data: organic sessions, users, engagement, key events (conversions), revenue, landing pages, channels | Done | Analytics tab |
+| Keyword database: keyword, intent, volume, difficulty, country, language, position, clicks, impressions, target URL, priority, cluster, data source, estimate flag, last updated. Search Console queries imported automatically with rule-based intent; volume and difficulty stay "Not available" until imported from a named keyword tool export | Done | Keywords tab |
+| Keyword opportunities: quick wins (Search Console positions 4-20), keyword gaps vs competitors (evidence from their public pages and sitemap), cluster overview | Done | Keywords tab |
+| Keyword cannibalization from Search Console query × page data | Done | Keywords tab |
+| Ranking history (daily average position of the top tracked queries) | Done | Google Rankings tab |
+| Competitors per website; AI comparison from the competitor's public homepage and sitemap (respects its robots.txt) | Done | Competitors tab |
+| Backlinks: manual entry and CSV/TSV import, lost/active, suspicious flags with reasons, referring domains | Done (no provider) | Backlinks tab |
+| AI Senior SEO Manager with 9 specialist agents (technical, keyword, on-page, content, competitor, off-page, local, international, security) and the 16 decision rules | Done | `src/lib/seo/agents.ts`, `ai.ts` |
+| AI chat per website, private per user, any language, can save drafts and send changes to Approvals (never edits the website) | Done | AI Assistant tab, `/api/seo/chat` |
+| AI 90-day strategy (Month 1/2/3, tasks with specialist, priority, effort, evidence; KPIs with measured baselines only; data limitations) | Done | Overview tab |
+| AI content brief + full draft with all 9 required elements and fact-check flags | Done | Content Manager tab |
+| AI keyword ideas (labelled unmeasured) | Done | Keywords tab |
+| AI on-page suggestions per page → approval requests with before/after | Done | SEO Audit tab → Suggest |
+| Approvals: Mode A (recommendation) and Mode B (controlled automation with an allow-list of low-risk change types). High-risk types can never be auto-approved (database constraint). Before/after, decision note, who and when, mark applied, mark rolled back | Done | Approvals pages |
+| Website Security Auditor (passive): TLS certificate and expiry, old TLS, HSTS, CSP, frame protection, nosniff, Referrer-Policy, Permissions-Policy, version disclosure, cookie flags, exposed secrets in HTML and own JS (AWS, Stripe, GitHub, Slack, Anthropic, OpenAI, SendGrid, private keys, Supabase service-role JWT; Google browser keys as low), exposed `.env`, `.git`, config backups, phpinfo, server-status, directory listing, obfuscated scripts, off-site homepage redirect, third-party script hosts | Done | Security Center tab |
+| Owner security checklist (MFA, passwords, permissions, updates, backups, secrets, rate limiting, database exposure, dependency alerts, logs) | Done | Security Center tab |
+| Automation: daily (availability, Google refresh, traffic-drop alert, quick security check), weekly (audit, PageSpeed, report), monthly (full security audit, SEO + security reports); per-website switches, thresholds and alert email | Done | Automation tab, `/api/seo/cron` |
+| Alerts in the app and by email (Resend) for critical events | Done | `/seo/notifications` |
+| Reports: SEO and security, daily/weekly/monthly, PDF and Excel, with period, data sources, generated date and missing-data limitations; share with read-only clients | Done | Reports tab |
+| Roles: Super Admin (platform admin, metadata only), Company Owner, SEO Manager, SEO Executive, Content Editor, Read-only Client; per-website assignment | Done (enforced by RLS) | `/seo/team` |
+| MFA (authenticator app, Supabase Auth) | Done | `/seo/account` |
+| Activity log of every change (who, what, when; field names only, never values) | Done | Settings tab |
+
+### Pending (designed for, not built yet)
+
+| Item | Why / what is needed |
+| --- | --- |
+| Applying approved changes automatically on the website (WordPress REST, Shopify Admin API, custom webhook) with snapshots and one-click rollback | Needs a CMS connector per website. Today an approved change is applied by the team and then marked "applied"; the "before" value is kept for rollback. |
+| Google Business Profile performance and reviews | Google must approve Business Profile API access for the Cloud project. Until then the owner can save the public profile link per website, and the Local tab shows NOT CONNECTED. |
+| Bing Webmaster Tools, Ahrefs, SEMrush, Moz, Screaming Frog imports | Shown as NOT CONNECTED. Ahrefs/SEMrush/Moz need paid API plans. |
+| Keyword search volume and difficulty | Only from a provider above. Never estimated. |
+| Repository secret and dependency scanning, login-activity and file-change monitoring | Needs an authorized GitHub connection and CMS/server logs. |
+| Email invitations for team members | Today the owner adds people who already have a SmartNexera account. |
+| Arabic/Urdu/Hindi interface | The AI chat answers in any language; the dashboard is English. PDF reports use standard fonts, so non-Latin text in PDFs shows as "?" (Excel keeps it). |
+| Enforcing MFA for owners and managers | MFA is available; enforcement (AAL2 checks) is a later step. |
+
+### Not available by design
+
+- Scraping Google results or third-party SEO tools. Rankings come from Search Console.
+- Buying links, link schemes, PBNs, fake reviews, doorway pages, keyword stuffing.
+- Penetration testing, exploit payloads, login attempts or scanning sites that are not verified.
+
+---
+
+## 2. Architecture
+
+Same Next.js 16 app and Supabase project as the rest of SmartNexera. No new services.
+
+```
+/seo/onboarding                       create organization
+/seo                                  all-websites overview and comparison
+/seo/websites/new                     register a website (step 1 of onboarding)
+/seo/w/[id]/[tab]                     18 tabs: overview, assistant, audit, keywords, rankings, search-console,
+                                      analytics, technical, content, competitors, backlinks, local, international,
+                                      security, approvals, automation, reports, settings
+/seo/approvals, /seo/notifications, /seo/team, /seo/account
+
+/api/seo/jobs            POST  audits, PageSpeed, Google sync, AI jobs, reports (maxDuration 300 s)
+/api/seo/chat            POST  AI SEO Manager chat
+/api/seo/google/connect  GET   start Google OAuth (owner / SEO manager)
+/api/seo/google/callback GET   finish OAuth, store encrypted tokens, pick properties
+/api/seo/reports/[id]    GET   ?format=pdf|xlsx
+/api/seo/cron            GET   Vercel Cron, Bearer CRON_SECRET
+```
+
+Code:
+
+| Path | Purpose |
+| --- | --- |
+| `src/lib/seo/net.ts` | outbound HTTP with SSRF guard, manual redirects, size and time limits |
+| `src/lib/seo/robots.ts`, `html.ts`, `crawler.ts` | robots.txt, HTML extraction, polite crawler |
+| `src/lib/seo/analyze.ts` | issues per specialist agent + health score |
+| `src/lib/seo/security.ts` | passive security auditor |
+| `src/lib/seo/pagespeed.ts` | PageSpeed Insights |
+| `src/lib/seo/google.ts`, `crypto.ts` | Google OAuth/APIs, AES-256-GCM token encryption, signed OAuth state |
+| `src/lib/seo/agents.ts`, `ai.ts` | specialist agents, decision rules, website context, AI generators |
+| `src/lib/seo/jobs.ts`, `automation.ts` | jobs that write results; daily/weekly/monthly scheduler |
+| `src/lib/seo/report.ts`, `report-files.ts`, `xlsx.ts` | report data, PDF (pdf-lib), Excel (jszip) |
+| `src/app/seo/actions.ts` | server actions (each checks the capability in the database first) |
+| `supabase/migrations/20261220000001_seo_manager.sql` | schema, triggers, RPCs, RLS |
+| `supabase/tests/seo.test.sql`, `tests/seo-*.test.ts` | isolation/permission tests, engine tests |
+
+### Database
+
+27 tables, all prefixed `seo_` (so nothing collides with the CRM or the assistant SaaS): organizations, members, websites, website_access, website_settings, integrations, credentials, audits, pages, issues, performance_snapshots, keywords, keyword_rankings, competitors, content, backlinks, gsc_snapshots, ga_snapshots, security_audits, security_alerts, automation_runs, approvals, strategies, reports, notifications, chat_messages, activity_log. (The brief's `users` is Supabase `auth.users`; `content_pages` and `content_recommendations` are `seo_content` and `seo_approvals`.)
+
+Isolation:
+
+- Every website row carries `org_id`; every child row carries `org_id` and `website_id`. A trigger always copies `org_id` from the website, so a client can never write a row into another organization.
+- RLS on every table. Access goes through `seo_site_role(website)` and `seo_can(website, capability)`; owners see every website of their organization, everyone else only websites they are assigned to.
+- `seo_credentials` has RLS on and **no policies**, and browser roles have no privileges on it: only the service role (server) can read the encrypted tokens.
+- Users cannot mark a website verified or move it to another organization (guard trigger). Changing the URL clears verification.
+- Approval requests created by people always start as pending; decisions only through `seo_decide_approval` / `seo_mark_approval`, which record the person and time. A CHECK constraint makes it impossible to approve a high-risk change without a named person, even with the service role.
+- The activity log is written by triggers (who, action, changed field names) and cannot be edited by users.
+- Chats are private to their author, even from the owner.
+
+Permission matrix (database-enforced):
+
+| | Owner | SEO Manager | SEO Executive | Content Editor | Client | Super Admin |
+| --- | --- | --- | --- | --- | --- | --- |
+| Websites visible | all in org | assigned | assigned | assigned | assigned | metadata of all |
+| Add website | ✓ | ✓ | | | | |
+| Edit settings, connect Google, run audits, decide approvals | ✓ | ✓ | | | | |
+| Keywords, competitors, backlinks (write) | ✓ | ✓ | ✓ | | | |
+| Security alerts (read) | ✓ | ✓ | ✓ | | | |
+| Content drafts, approval requests | ✓ | ✓ | ✓ | ✓ | | |
+| Publish content | ✓ | ✓ | | | | |
+| Reports | all | all | all | all | shared only | |
+| Team and website access, delete website | ✓ | | | | | |
+| Tokens and secrets | server only | | | | | |
+
+---
+
+## 3. Environment variables
+
+Add to Vercel (Production, and Preview if wanted) and to `.env.local` for development.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | yes (existing) | database and auth |
+| `ANTHROPIC_API_KEY` | for AI features | AI SEO Manager |
+| `SEO_AI_MODEL` | optional | defaults to `AI_MODEL`, then `claude-opus-5-5` |
+| `SEO_ENCRYPTION_KEY` | for Google | 32 bytes, base64 or hex: `openssl rand -base64 32`. Encrypts Google tokens and signs OAuth state. Keep it stable; changing it disconnects Google everywhere |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | for Google | OAuth client (Web application) |
+| `GOOGLE_OAUTH_REDIRECT_BASE` | optional | base URL for the callback if it differs from the request origin, e.g. `https://smart-nexera.vercel.app` |
+| `GOOGLE_PAGESPEED_API_KEY` | recommended | higher PageSpeed Insights quota |
+| `CRON_SECRET` | for automation | Vercel sends it as `Authorization: Bearer …` to `/api/seo/cron` |
+| `RESEND_API_KEY`, `EMAIL_FROM` | optional (existing) | critical alert emails |
+| `NEXT_PUBLIC_SITE_URL` | existing | shown in the crawler's user agent |
+
+Never put any of these in frontend code. Only `NEXT_PUBLIC_*` values reach the browser.
+
+---
+
+## 4. Installation and deployment (staging first)
+
+1. **Install**: `npm install` (adds `node-html-parser` and `pdf-lib`).
+2. **Database**: apply `supabase/migrations/20261220000001_seo_manager.sql` on a staging project or Supabase branch first (`supabase db push` or the SQL editor). It is additive and does not touch existing tables. Then production.
+3. **Auth**: same Supabase Auth as the rest of the site. Add `/seo` users through the normal sign-up (`/en/sign-up`). Under Authentication > Multi-Factor, keep TOTP enabled (default) for MFA.
+4. **Google Cloud** (one project for the platform):
+   1. Create a project, enable **Google Search Console API**, **Google Analytics Data API**, **Google Analytics Admin API** and **PageSpeed Insights API**.
+   2. OAuth consent screen: External, app name, support email, scopes `openid`, `email`, `.../auth/webmasters.readonly`, `.../auth/analytics.readonly`. These are sensitive scopes: add test users while in Testing, then submit for verification before public use.
+   3. Credentials > Create OAuth client ID > Web application. Authorized redirect URIs: `https://YOUR-DOMAIN/api/seo/google/callback` (and `http://localhost:3000/api/seo/google/callback` for development).
+   4. Credentials > Create API key, restrict it to PageSpeed Insights API → `GOOGLE_PAGESPEED_API_KEY`.
+5. **Secrets**: set `SEO_ENCRYPTION_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `CRON_SECRET` in Vercel.
+6. **Cron**: `vercel.json` schedules `/api/seo/cron` daily at 03:00 UTC (allowed on every Vercel plan). Each run processes websites until about 4.5 minutes are used; websites not reached run first next time. With many websites on Vercel Pro, change the schedule to hourly (`0 * * * *`); each website still runs once per UTC day.
+7. Deploy, open `/seo`, create the organization, add the first website.
+
+### Local development
+
+```bash
+npm run dev               # http://localhost:3000/seo
+npm test                  # unit tests (includes a crawler test against a local test website)
+npm run test:db           # migrations + RLS tests on a local Postgres (needs psql)
+npm run typecheck && npm run lint && npm run build
+```
+
+---
+
+## 5. Administrator manual
+
+**Add a website.** Overview → Add website. Fill in the website and business details, competitors and target keywords. Then on the website's Overview tab:
+
+1. **Verify ownership**: add the meta tag to the homepage `<head>` or the DNS TXT record shown, then press Verify. Or connect Google: owner/full access to the matching Search Console property verifies it too. Until then no crawl or security scan runs.
+2. **Connect Google**: Settings → Integrations → Connect Google, sign in with an account that has access to the property. The Search Console property is matched automatically when possible; otherwise pick it, and pick the GA4 property. Press "Refresh Google data" on the Search Console tab for the first load.
+3. **Run the first audits**: SEO audit (up to 4 minutes; the crawler is deliberately slow) and security audit.
+4. **Generate the 90-day strategy** on the Overview tab.
+5. **Automation**: choose Mode A or B, the daily/weekly/monthly switches, the traffic-drop threshold and the alert email. Scheduled runs appear in the Automation tab's run history.
+
+**Approvals.** Everything the AI proposes lands in Approvals with before/after values, the reason and the evidence. Approve or reject with a note. After your team (or developer) makes the change on the website, press "Mark as applied". If you undo it, press "Mark as rolled back". High-impact changes always wait for a person.
+
+**Team.** Team & access → add a member by the email of their SmartNexera account, choose the role, then tick the websites they may work on. Owners see everything. Deactivate people who leave.
+
+**Clients.** Add them as Read-only Client, give them their website, and press "Share with clients" on the reports they should see.
+
+**Security alerts.** Critical alerts are emailed (if an alert email and `RESEND_API_KEY` are set) and appear under Alerts. Open the Security Center, follow the safe remediation, then mark the alert resolved (or "accept risk" with care). Full audits also close alerts that are no longer found. Fill in the owner checklist for the things a scan cannot see.
+
+**Reports.** Reports tab → generate daily, weekly or monthly SEO reports or a monthly security report, download PDF or Excel. Weekly and monthly reports are also generated by automation.
+
+**Backups and recovery.** Platform data lives in Supabase: enable daily backups / Point-in-Time Recovery on the Supabase project and test a restore to a branch at least quarterly. Google tokens can always be re-created by reconnecting Google. If `SEO_ENCRYPTION_KEY` is lost, stored tokens cannot be decrypted: reconnect Google for each website.
+
+**Removing a website.** Settings → Delete website (owner only). It revokes the Google token and deletes the website's data.
+
+---
+
+## 6. SEO health score (documented rules)
+
+The score is SmartNexera's own checklist score. It is **not** Google's ranking score and does not predict rankings.
+
+- Each issue type found by the audit deducts **base × (0.5 + 0.5 × share)** points, where *share* is the fraction of crawled pages affected (site-wide issues such as a missing sitemap count as 1).
+- Bases by priority: **Critical 15, High 8, Medium 4, Low 1.5**.
+- **Score = 100 − total deductions**, minimum 0. Category scores (Technical, On-page, Content, Performance, International, Local) apply the same rule to that category's issues.
+- Status: **90–100 Excellent, 75–89 Good, 50–74 Needs Improvement, 0–49 Critical**.
+
+Security score: 100 minus 25 per critical, 12 per high, 6 per medium and 2 per low finding, minimum 0.
+
+Core Web Vitals use Google's thresholds: LCP ≤ 2.5 s good, ≤ 4 s needs improvement; INP ≤ 200 ms / ≤ 500 ms; CLS ≤ 0.1 / ≤ 0.25. Field data (real Chrome users) and lab data (Lighthouse) are shown separately.
+
+---
+
+## 7. Crawler and scanner etiquette
+
+- User agent `SmartNexeraSEOBot/1.0 (+https://YOUR-SITE/seo-bot)`; robots.txt rules for that agent (or `*`) are obeyed, and `Crawl-delay` is honoured (max 10 s).
+- One request at a time, configurable delay (default 500 ms), default 50 pages (max 500) per audit, 3 MB per page, 15 s timeout.
+- Only the website's own host (www and non-www), plus a sample of 30 external links checked with HEAD.
+- Private, loopback, link-local and cloud-metadata addresses are refused on every hop.
+- Competitor analysis fetches only the competitor's homepage, robots.txt and sitemap, and only if its robots.txt allows it.
+
+---
+
+## 8. Testing
+
+- `tests/seo-engine.test.ts`: robots.txt, SSRF guard, HTML extraction, sitemap parsing, technology detection, an end-to-end crawl of a local test website (broken links, redirect chains and loops, duplicates, orphans, robots.txt respected, page limit), scoring rules.
+- `tests/seo-security.test.ts`: header and cookie checks, secret detection and redaction (including service-role JWTs), TLS expiry rules, token encryption and tamper detection, OAuth state signing, backlink flags.
+- `tests/seo-data.test.ts`: Search Console property matching, totals, cannibalization, traffic-drop detection, GA4 flattening, PageSpeed parsing and CWV thresholds, schedules, report periods, Excel (opens, keeps Arabic, neutralizes formulas) and PDF generation, agent rules.
+- `supabase/tests/seo.test.sql`: organization isolation, per-website assignment, role capabilities, credentials unreadable by users, verification guard, approvals (pending start, auto-approval only for allowed low-risk types, high-risk needs a person even for the service role), activity log, private chats.
+
+Google APIs, OAuth and the AI calls are not exercised against live services in tests; their response parsing is unit-tested.

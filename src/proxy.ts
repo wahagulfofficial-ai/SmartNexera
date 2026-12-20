@@ -13,7 +13,7 @@ function preferredLocale(request: NextRequest) {
   return defaultLocale;
 }
 
-async function handleAdmin(request: NextRequest, area: "admin" | "app" = "admin") {
+async function handleAdmin(request: NextRequest, area: "admin" | "app" | "seo" = "admin") {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const path = request.nextUrl.pathname;
@@ -40,7 +40,7 @@ async function handleAdmin(request: NextRequest, area: "admin" | "app" = "admin"
   const { data } = await supabase.auth.getUser();
   if (!data.user && !isLogin) {
     const redirect = request.nextUrl.clone();
-    if (area === "app") {
+    if (area === "app" || area === "seo") {
       redirect.pathname = `/${preferredLocale(request)}/sign-in`;
       redirect.search = `?next=${encodeURIComponent(path)}`;
     } else {
@@ -60,6 +60,9 @@ export async function proxy(request: NextRequest) {
   }
   if (pathname === "/app" || pathname.startsWith("/app/")) {
     return handleAdmin(request, "app");
+  }
+  if (pathname === "/seo" || pathname.startsWith("/seo/")) {
+    return handleAdmin(request, "seo");
   }
 
   const hasLocale = locales.some((l) => pathname === `/${l}` || pathname.startsWith(`/${l}/`));

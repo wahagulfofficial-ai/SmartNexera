@@ -1,0 +1,220 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DECISION_RULES, SPECIALISTS, specialistBrief } from "./agents";
+import { fetchUrl } from "./net";
+import { extractPage } from "./html";
+import { isAllowed, parseRobots } from "./robots";
+import { BOT_TOKEN } from "./net";
+
+export const SEO_MODEL = process.env.SEO_AI_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
+export const isAiConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
+
+/* ------------------------- Website data context ------------------------- */
+
+/**
+ * Compact snapshot of ONE website's data, read with the caller's own session
+ * (Row Level Security applies, so roles only see what they may see).
+ */
+export async function websiteContext(supabase: SupabaseClient, websiteId: string) {
+  const [w, audit, keywords, gsc, ga, competitors, backlinks, alerts, perf, approvals, content] = await Promise.all([
+    supabase.from("seo_websites").select("name, url, business_name, category, industry, country, target_locations, primary_language, secondary_languages, products_services, target_customer, target_keywords, technology, detected_technology, cms, is_local_business, verified_at").eq("id", websiteId).single(),
+    supabase.from("seo_audits").select("id, score, score_breakdown, summary, pages_crawled, finished_at").eq("website_id", websiteId).eq("status", "completed").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("seo_keywords").select("keyword, intent, search_volume, difficulty, metrics_source, position, clicks, impressions, position_source, target_url, priority, cluster, source, is_estimate, last_updated").eq("website_id", websiteId).order("impressions", { ascending: false, nullsFirst: false }).limit(60),
+    supabase.from("seo_gsc_snapshots").select("start_date, end_date, totals, by_query, by_page, by_country, by_device, fetched_at").eq("website_id", websiteId).order("fetched_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("seo_ga_snapshots").select("start_date, end_date, totals, by_landing_page, by_channel, fetched_at").eq("website_id", websiteId).order("fetched_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("seo_competitors").select("name, url, notes, analysis, analyzed_at").eq("website_id", websiteId).limit(10),
+    supabase.from("seo_backlinks").select("source_url, target_url, anchor, rel, status, suspicious, source").eq("website_id", websiteId).limit(100),
+    supabase.from("seo_security_alerts").select("title, severity, component, evidence, remediation, status").eq("website_id", websiteId).eq("status", "open").limit(30),
+    supabase.from("seo_performance_snapshots").select("strategy, scores, lab_metrics, field_metrics, fetched_at").eq("website_id", websiteId).order("fetched_at", { ascending: false }).limit(2),
+    supabase.from("seo_approvals").select("title, change_type, status, created_at").eq("website_id", websiteId).order("created_at", { ascending: false }).limit(15),
+    supabase.from("seo_content").select("title, content_type, target_keyword, status").eq("website_id", websiteId).order("updated_at", { ascending: false }).limit(20),
+  ]);
+  let issues: unknown[] = [];
+  if (audit.data) {
+    const { data } = await supabase.from("seo_issues").select("agent, title, priority, affected_count, affected_urls, evidence, recommendation, status").eq("audit_id", audit.data.id).order("priority").limit(60);
+    issues = (data ?? []).map((i) => ({ ...i, affected_urls: (i.affected_urls as string[]).slice(0, 5) }));
+  }
+  const trim = <T,>(list: T[] | undefined, n: number) => (list ?? []).slice(0, n);
+  return {
+    website: w.data,
+    data_availability: {
+      seo_audit: audit.data ? `completed ${audit.data.finished_at}` : "no audit yet",
+      search_console: gsc.data ? `${gsc.data.start_date} to ${gsc.data.end_date} (fetched ${gsc.data.fetched_at})` : "NOT CONNECTED",
+      analytics: ga.data ? `${ga.data.start_date} to ${ga.data.end_date} (fetched ${ga.data.fetched_at})` : "NOT CONNECTED",
+      pagespeed: perf.data?.length ? `fetched ${perf.data[0].fetched_at}` : "not run yet",
+      backlinks: backlinks.data?.length ? `${backlinks.data.length} links entered or imported by the team (no backlink provider connected)` : "no backlink data (no provider connected)",
+      keyword_volume_and_difficulty: "not available unless a keyword row shows metrics_source",
+      security: alerts.error ? "not visible for your role" : "see open_security_alerts",
+    },
+    seo_audit: audit.data ? { score: audit.data.score, score_note: "SmartNexera checklist score, not a Google score", breakdown: audit.data.score_breakdown, pages_crawled: audit.data.pages_crawled, summary: audit.data.summary, issues } : null,
+    keywords: keywords.data ?? [],
+    search_console: gsc.data ? { period: `${gsc.data.start_date}..${gsc.data.end_date}`, totals: gsc.data.totals, top_queries: trim(gsc.data.by_query, 40), top_pages: trim(gsc.data.by_page, 25), countries: trim(gsc.data.by_country, 10), devices: gsc.data.by_device } : null,
+    analytics_organic: ga.data ? { period: `${ga.data.start_date}..${ga.data.end_date}`, totals: ga.data.totals, top_landing_pages: trim(ga.data.by_landing_page, 25), channels: ga.data.by_channel } : null,
+    competitors: competitors.data ?? [],
+    backlinks: backlinks.data ?? [],
+    open_security_alerts: alerts.data ?? [],
+    pagespeed: perf.data ?? [],
+    recent_approvals: approvals.data ?? [],
+    content: content.data ?? [],
+  };
+}
+
+export type WebsiteContext = Awaited<ReturnType<typeof websiteContext>>;
+
+export function managerSystemPrompt(today: string) {
+  return `You are the Senior AI SEO Manager of the SmartNexera SEO platform: a senior Google SEO specialist who leads these specialist agents and speaks for them:
+${specialistBrief()}
+
+${DECISION_RULES}
+
+Today is ${today}. Reply in the language the user writes in (English, Arabic, Urdu, Hindi or any other). Be concise and practical: lead with the answer, then prioritized actions with their evidence. Use short headings and bullet lists. When data is NOT CONNECTED, say so and explain how to connect it in Settings > Integrations, then give what you can from the data that exists.`;
+}
+
+/* --------------------------- Structured calls --------------------------- */
+
+async function structured<T>(system: string, prompt: string, name: string, schema: Record<string, unknown>, maxTokens = 8000): Promise<T> {
+  const client = new Anthropic();
+  const res = await client.beta.messages.create({
+    model: SEO_MODEL,
+    max_tokens: maxTokens,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "medium" },
+    system: [{ type: "text", text: system }],
+    tools: [{ name, description: `Return the ${name.replace(/_/g, " ")}.`, input_schema: schema as Anthropic.Beta.BetaTool.InputSchema }],
+    tool_choice: { type: "tool", name },
+    messages: [{ role: "user", content: prompt }],
+  });
+  const block = res.content.find((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+  if (!block) throw new Error("ai_no_result");
+  return block.input as T;
+}
+
+const str = { type: "string" };
+const arr = (items: Record<string, unknown>) => ({ type: "array", items });
+const obj = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: "object", properties, required, additionalProperties: false });
+const prio = { type: "string", enum: ["critical", "high", "medium", "low"] };
+
+/* ---------------------------- 90-day strategy ---------------------------- */
+
+export type Strategy = {
+  summary: string;
+  data_limitations: string[];
+  months: { month: number; theme: string; tasks: { title: string; specialist: string; priority: string; effort: string; why: string; evidence: string }[] }[];
+  kpis: { metric: string; baseline: string; source: string }[];
+};
+
+export async function generateStrategy(ctx: WebsiteContext): Promise<Strategy> {
+  const today = new Date().toISOString().slice(0, 10);
+  return structured<Strategy>(
+    managerSystemPrompt(today),
+    `Create a personalized 90-day SEO strategy for this website, based only on its data below. Structure: Month 1 (technical audit and high-priority fixes, Google integrations, keyword research, competitor analysis, optimize important pages), Month 2 (approved content, internal linking, service/product pages, local SEO if relevant, legitimate backlink opportunities), Month 3 (analyze ranking and traffic changes, improve underperforming content, new keyword opportunities, competitor review, conversion opportunities, prepare the next 90 days). Adjust to the real condition of the website. 4 to 8 tasks per month. KPIs must use baselines only from measured data (or "not available").\n\n<website_data>\n${JSON.stringify(ctx).slice(0, 150_000)}\n</website_data>`,
+    "seo_strategy",
+    obj({
+      summary: str,
+      data_limitations: arr(str),
+      months: arr(obj({ month: { type: "integer" }, theme: str, tasks: arr(obj({ title: str, specialist: { type: "string", enum: SPECIALISTS.map((s) => s.name) }, priority: prio, effort: { type: "string", enum: ["small", "medium", "large"] }, why: str, evidence: str })) })),
+      kpis: arr(obj({ metric: str, baseline: str, source: str })),
+    }),
+    12000,
+  );
+}
+
+/* ----------------------------- Content brief ----------------------------- */
+
+export type ContentBrief = {
+  title: string;
+  search_intent: string;
+  primary_keyword: string;
+  secondary_keywords: string[];
+  seo_title: string;
+  meta_description: string;
+  outline: { level: "h1" | "h2" | "h3"; text: string }[];
+  keyword_placement: string;
+  internal_links: { anchor: string; url: string; reason: string }[];
+  external_references: { source: string; why: string }[];
+  faq: { question: string; answer: string }[];
+  schema_suggestions: string[];
+  call_to_action: string;
+  draft_markdown: string;
+  fact_check_notes: string[];
+};
+
+export async function generateContentBrief(ctx: WebsiteContext, input: { contentType: string; topic: string; keyword: string; language: string; notes: string }): Promise<ContentBrief> {
+  const content = SPECIALISTS.find((s) => s.id === "content")!;
+  const pages = (ctx.search_console?.top_pages ?? []).map((p) => (p as { keys: string[] }).keys[0]).slice(0, 30);
+  return structured<ContentBrief>(
+    `You are the ${content.name} of the SmartNexera SEO platform. ${content.focus}\nRules: ${content.rules.join(" ")}\n\n${DECISION_RULES}`,
+    `Write a content brief AND a full first draft (in ${input.language}) for this website.\nContent type: ${input.contentType}\nTopic: ${input.topic}\nTarget keyword: ${input.keyword || "(choose the best fit from the website data)"}\nNotes from the team: ${input.notes || "none"}\nKnown pages for internal links: ${pages.join(", ") || "use the website URL and audit pages"}\nOnly reference external sources you are confident exist (official bodies, standards, well-known publications) and describe them; do not invent URLs or statistics.\n\n<website_data>\n${JSON.stringify({ website: ctx.website, keywords: ctx.keywords.slice(0, 40), competitors: ctx.competitors, content: ctx.content }).slice(0, 60_000)}\n</website_data>`,
+    "content_brief",
+    obj({
+      title: str, search_intent: { type: "string", enum: ["informational", "commercial", "navigational", "transactional"] }, primary_keyword: str, secondary_keywords: arr(str),
+      seo_title: str, meta_description: str, outline: arr(obj({ level: { type: "string", enum: ["h1", "h2", "h3"] }, text: str })), keyword_placement: str,
+      internal_links: arr(obj({ anchor: str, url: str, reason: str })), external_references: arr(obj({ source: str, why: str })), faq: arr(obj({ question: str, answer: str })),
+      schema_suggestions: arr(str), call_to_action: str, draft_markdown: str, fact_check_notes: arr(str),
+    }),
+    16000,
+  );
+}
+
+/* ---------------------------- Keyword ideas ---------------------------- */
+
+export type KeywordIdea = { keyword: string; intent: string; cluster: string; target_url: string; priority: string; why: string };
+
+export async function suggestKeywords(ctx: WebsiteContext, language: string, country: string): Promise<KeywordIdea[]> {
+  const kw = SPECIALISTS.find((s) => s.id === "keyword")!;
+  const r = await structured<{ ideas: KeywordIdea[] }>(
+    `You are the ${kw.name}. ${kw.focus}\nRules: ${kw.rules.join(" ")}\n\n${DECISION_RULES}`,
+    `Suggest 25 keyword ideas (language: ${language}, country: ${country || "the website's target country"}) for this website: a mix of high-value head terms and long-tail terms, grouped in clusters, each mapped to an existing or new target URL (use "new page" if none fits). Avoid duplicates of existing keywords. Do NOT include search volume or difficulty: they are not measured.\n\n<website_data>\n${JSON.stringify({ website: ctx.website, keywords: ctx.keywords, search_console: ctx.search_console, competitors: ctx.competitors }).slice(0, 80_000)}\n</website_data>`,
+    "keyword_ideas",
+    obj({ ideas: arr(obj({ keyword: str, intent: { type: "string", enum: ["informational", "commercial", "navigational", "transactional"] }, cluster: str, target_url: str, priority: prio, why: str })) }),
+  );
+  return r.ideas;
+}
+
+/* ----------------------- On-page recommendations ----------------------- */
+
+export type PageSuggestion = { change_type: "meta_title" | "meta_description" | "heading"; before: string; after: string; reason: string };
+
+export async function suggestPageChanges(ctx: WebsiteContext, page: { url: string; title: string | null; meta_description: string | null; h1: string | null; word_count: number | null }): Promise<PageSuggestion[]> {
+  const op = SPECIALISTS.find((s) => s.id === "onpage")!;
+  const r = await structured<{ suggestions: PageSuggestion[] }>(
+    `You are the ${op.name}. ${op.focus}\nRules: ${op.rules.join(" ")}\n\n${DECISION_RULES}`,
+    `Recommend improved SEO title, meta description and H1 for this page, only where a change is worthwhile. Titles about 50-60 characters, descriptions 120-155, in the page's language. Use keywords this page actually earns impressions for (from Search Console) or the website's target keywords. Explain why each change matters.\n\n<page>${JSON.stringify(page)}</page>\n<website_data>${JSON.stringify({ website: ctx.website, keywords: ctx.keywords.filter((k) => !k.target_url || k.target_url === page.url).slice(0, 30), search_console_pages: ctx.search_console?.top_pages }).slice(0, 40_000)}</website_data>`,
+    "page_suggestions",
+    obj({ suggestions: arr(obj({ change_type: { type: "string", enum: ["meta_title", "meta_description", "heading"] }, before: str, after: str, reason: str })) }),
+  );
+  return r.suggestions;
+}
+
+/* -------------------------- Competitor analysis -------------------------- */
+
+/** Fetches a competitor's public homepage (respecting its robots.txt) and compares it. */
+export async function analyzeCompetitor(ctx: WebsiteContext, competitor: { name: string; url: string }) {
+  const origin = new URL(competitor.url).origin;
+  const robotsRes = await fetchUrl(`${origin}/robots.txt`, { maxBytes: 200_000 });
+  const robots = parseRobots(robotsRes.status === 200 ? robotsRes.body : "", BOT_TOKEN, robotsRes.status === 200);
+  if (!isAllowed(robots, new URL(competitor.url).pathname || "/")) {
+    return { observed: null, comparison: "The competitor's robots.txt does not allow crawling this page, so it was not fetched.", opportunities: [], fetched_at: new Date().toISOString() };
+  }
+  const home = await fetchUrl(competitor.url, { maxBytes: 2_000_000 });
+  const page = home.status === 200 ? extractPage(home.body, home.finalUrl) : null;
+  const sm = await fetchUrl(robots.sitemaps[0] ?? `${origin}/sitemap.xml`, { maxBytes: 5_000_000 });
+  const sitemapUrls = sm.status === 200 ? (sm.body.match(/<loc>/g) ?? []).length : null;
+  // Page paths from the competitor's public sitemap reveal the topics it targets.
+  const sitemapPaths = sm.status === 200
+    ? [...sm.body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => { try { return decodeURIComponent(new URL(m[1]).pathname); } catch { return ""; } }).filter((p) => p.length > 1 && !/\.xml$/i.test(p)).slice(0, 300)
+    : [];
+  const observed = page
+    ? { status: home.status, title: page.title, meta_description: page.metaDescription, h1: page.h1, h2_count: page.h2Count, word_count: page.wordCount, schema: page.jsonLdTypes, hreflang: page.hreflang.map((h) => h.lang), internal_links: page.links.filter((l) => l.internal).length, sitemap_entries: sitemapUrls, sitemap_paths: sitemapPaths, response_ms: home.ms }
+    : { status: home.status || home.error };
+  const comp = SPECIALISTS.find((s) => s.id === "competitor")!;
+  const r = await structured<{ comparison: string; opportunities: { title: string; priority: string; why: string }[]; keyword_gaps: { keyword: string; intent: string; evidence: string; priority: string }[] }>(
+    `You are the ${comp.name}. ${comp.focus}\nRules: ${comp.rules.join(" ")}\n\n${DECISION_RULES}`,
+    `Compare our website with this competitor using only the observed facts (homepage only; no traffic or backlink data is available unless shown). Identify differentiated content and SEO opportunities for us. Also list keyword gaps: topics the competitor clearly targets (from its title, headings or sitemap page paths) that are missing from our keyword list. Quote the evidence (e.g. the competitor URL path). Never give search volume or difficulty.\n<competitor name="${competitor.name}" url="${competitor.url}">${JSON.stringify(observed)}</competitor>\n<our_website>${JSON.stringify({ website: ctx.website, audit: ctx.seo_audit && { score: ctx.seo_audit.score, issues: ctx.seo_audit.issues.slice(0, 20) }, keywords: ctx.keywords.slice(0, 30) }).slice(0, 40_000)}</our_website>`,
+    "competitor_comparison",
+    obj({ comparison: str, opportunities: arr(obj({ title: str, priority: prio, why: str })), keyword_gaps: arr(obj({ keyword: str, intent: { type: "string", enum: ["informational", "commercial", "navigational", "transactional"] }, evidence: str, priority: prio })) }),
+  );
+  return { observed, ...r, fetched_at: new Date().toISOString() };
+}

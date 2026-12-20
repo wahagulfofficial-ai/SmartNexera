@@ -1,0 +1,454 @@
+"use server";
+
+import { guessIntent, parseKeywordMetrics } from "@/lib/seo/keywords";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireSeoUser, ORG_COOKIE } from "@/lib/seo/context";
+import { verifyWebsite as runVerify, setIntegration } from "@/lib/seo/jobs";
+import { revokeGoogle } from "@/lib/seo/google";
+import { SECURITY_CHECKLIST } from "@/lib/seo/security";
+import { getServiceClient } from "@/lib/supabase/admin";
+import { suspiciousReason } from "@/lib/seo/backlinks";
+
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const list = (fd: FormData, k: string) => str(fd, k).split(/[\n,]/).map((s) => s.trim()).filter(Boolean).slice(0, 50);
+const uuid = z.string().uuid();
+
+function code(err: { message?: string } | null | undefined) {
+  const m = err?.message ?? "";
+  const known = ["forbidden", "no_account", "already_member", "cannot_change_self", "invalid_role", "not_pending", "not_approved", "not_applied", "needs_person", "duplicate key", "row-level security", "website_not_verified"];
+  const hit = known.find((k) => m.includes(k));
+  if (hit === "row-level security") return "You do not have permission for that.";
+  if (hit === "duplicate key") return "That already exists.";
+  if (hit === "no_account") return "No SmartNexera account uses that email. Ask them to sign up first, then add them.";
+  return hit ? hit.replace(/_/g, " ") : "Something went wrong. Please try again.";
+}
+
+function back(path: string, params: Record<string, string>): never {
+  redirect(`${path}${path.includes("?") ? "&" : "?"}${new URLSearchParams(params).toString()}`);
+}
+
+const safeBack = (fd: FormData, fallback: string) => {
+  const b = str(fd, "back");
+  return b.startsWith("/seo") && !b.startsWith("//") ? b.split("?")[0] : fallback;
+};
+
+/** Signed-in user who has the capability on the website (checked in the database). */
+async function guard(siteId: string, cap: "view" | "analyst" | "content" | "manage") {
+  if (!uuid.safeParse(siteId).success) redirect("/seo");
+  const { supabase, user } = await requireSeoUser();
+  const { data: ok } = await supabase.rpc("seo_can", { site: siteId, cap });
+  if (!ok) redirect(`/seo?error=${encodeURIComponent("You do not have permission for that.")}`);
+  return { supabase, user };
+}
+
+/* ---------------------------- Organizations ---------------------------- */
+
+export async function createOrganization(fd: FormData) {
+  const { supabase } = await requireSeoUser();
+  const name = str(fd, "name");
+  if (name.length < 2) back("/seo/onboarding", { error: "Enter your organization name." });
+  const { data, error } = await supabase.rpc("seo_create_organization", { p_name: name, p_full_name: str(fd, "full_name") });
+  if (error) back("/seo/onboarding", { error: code(error) });
+  (await cookies()).set(ORG_COOKIE, String(data), { httpOnly: true, sameSite: "lax", secure: true, path: "/seo", maxAge: 60 * 60 * 24 * 365 });
+  redirect("/seo/websites/new");
+}
+
+export async function switchOrg(fd: FormData) {
+  const id = str(fd, "org");
+  if (uuid.safeParse(id).success) (await cookies()).set(ORG_COOKIE, id, { httpOnly: true, sameSite: "lax", secure: true, path: "/seo", maxAge: 60 * 60 * 24 * 365 });
+  redirect("/seo");
+}
+
+export async function addMember(fd: FormData) {
+  const { supabase } = await requireSeoUser();
+  const { error } = await supabase.rpc("seo_add_member", { p_org: str(fd, "org"), p_email: str(fd, "email"), p_role: str(fd, "role"), p_full_name: str(fd, "full_name") });
+  if (error) back("/seo/team", { error: code(error) });
+  revalidatePath("/seo/team");
+  back("/seo/team", { saved: "1" });
+}
+
+export async function updateMember(fd: FormData) {
+  const { supabase } = await requireSeoUser();
+  const { error } = await supabase.rpc("seo_update_member", { p_member: str(fd, "member"), p_role: str(fd, "role"), p_status: str(fd, "status") });
+  if (error) back("/seo/team", { error: code(error) });
+  back("/seo/team", { saved: "1" });
+}
+
+export async function setWebsiteAccess(fd: FormData) {
+  const { supabase } = await requireSeoUser();
+  const { error } = await supabase.rpc("seo_set_website_access", { p_website: str(fd, "website"), p_member: str(fd, "member"), p_grant: str(fd, "grant") === "1" });
+  if (error) back("/seo/team", { error: code(error) });
+  back("/seo/team", { saved: "1" });
+}
+
+/* ------------------------------ Websites ------------------------------ */
+
+const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
+
+function normalizeSiteUrl(raw: string) {
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const u = new URL(withProto);
+  return `${u.protocol}//${u.host.toLowerCase()}${u.pathname === "/" ? "" : u.pathname.replace(/\/$/, "")}`;
+}
+
+function websiteFields(fd: FormData) {
+  let url: string;
+  try {
+    url = normalizeSiteUrl(str(fd, "url"));
+  } catch {
+    return { error: "Enter a valid website URL." } as const;
+  }
+  const primary = str(fd, "primary_language") || "en";
+  const secondary = list(fd, "secondary_languages").filter((l) => LANG.test(l));
+  if (!LANG.test(primary)) return { error: "Use a language code such as en, ar, ur or hi." } as const;
+  const gbpUrl = str(fd, "gbp_profile_url").slice(0, 500) || null;
+  if (gbpUrl && !/^https:\/\/\S+$/.test(gbpUrl)) return { error: "The Google Business Profile link must start with https://." } as const;
+  return {
+    values: {
+      name: str(fd, "name").slice(0, 120) || new URL(url).hostname,
+      url,
+      business_name: str(fd, "business_name").slice(0, 200) || null,
+      category: str(fd, "category").slice(0, 120) || null,
+      industry: str(fd, "industry").slice(0, 120) || null,
+      country: str(fd, "country").slice(0, 80) || null,
+      target_locations: list(fd, "target_locations"),
+      primary_language: primary,
+      secondary_languages: secondary,
+      products_services: str(fd, "products_services").slice(0, 4000) || null,
+      target_customer: str(fd, "target_customer").slice(0, 2000) || null,
+      target_keywords: list(fd, "target_keywords"),
+      technology: str(fd, "technology").slice(0, 80) || null,
+      hosting_provider: str(fd, "hosting_provider").slice(0, 120) || null,
+      cms: str(fd, "cms").slice(0, 120) || null,
+      contact_email: str(fd, "contact_email").slice(0, 200) || null,
+      contact_phone: str(fd, "contact_phone").slice(0, 60) || null,
+      address: str(fd, "address").slice(0, 500) || null,
+      is_local_business: fd.get("is_local_business") === "on",
+      gbp_profile_url: gbpUrl,
+    },
+  } as const;
+}
+
+export async function createWebsite(fd: FormData) {
+  const { supabase } = await requireSeoUser();
+  const f = websiteFields(fd);
+  if ("error" in f) back("/seo/websites/new", { error: f.error! });
+  const { data, error } = await supabase.from("seo_websites").insert({ ...f.values, org_id: str(fd, "org") }).select("id").single();
+  if (error || !data) back("/seo/websites/new", { error: code(error) });
+  // Competitors entered at registration
+  const comps = list(fd, "competitors").slice(0, 10).map((c) => {
+    try {
+      const u = normalizeSiteUrl(c);
+      return { website_id: data.id, org_id: str(fd, "org"), name: new URL(u).hostname, url: u };
+    } catch {
+      return null;
+    }
+  }).filter((c): c is NonNullable<typeof c> => c !== null);
+  if (comps.length) await supabase.from("seo_competitors").insert(comps);
+  const kws = f.values.target_keywords.map((k) => ({ website_id: data.id, org_id: str(fd, "org"), keyword: k.slice(0, 200), source: "manual", priority: "high", language: f.values.primary_language, country: f.values.country }));
+  if (kws.length) await supabase.from("seo_keywords").insert(kws);
+  redirect(`/seo/w/${data.id}/overview?setup=1`);
+}
+
+export async function updateWebsite(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "manage");
+  const f = websiteFields(fd);
+  const path = `/seo/w/${id}/settings`;
+  if ("error" in f) back(path, { error: f.error! });
+  const { error } = await supabase.from("seo_websites").update(f.values).eq("id", id);
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+export async function deleteWebsite(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "manage");
+  const { data: w } = await supabase.from("seo_websites").select("name").eq("id", id).single();
+  if (!w || str(fd, "confirm") !== w.name) back(`/seo/w/${id}/settings`, { error: "Type the website name exactly to delete it." });
+  await revokeGoogle(id);
+  const { error } = await supabase.from("seo_websites").delete().eq("id", id);
+  if (error) back(`/seo/w/${id}/settings`, { error: code(error) });
+  redirect("/seo?deleted=1");
+}
+
+export async function verifyOwnership(fd: FormData) {
+  const id = str(fd, "website");
+  await guard(id, "manage");
+  const r = await runVerify(id);
+  back(`/seo/w/${id}/overview`, r.ok ? { saved: "1", verified: "1" } : { error: r.detail });
+}
+
+export async function updateSettings(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "manage");
+  const allowed = ["meta_title", "meta_description", "heading", "image_alt", "internal_links", "structured_data", "content_draft", "sitemap"];
+  const values = {
+    mode: str(fd, "mode") === "controlled" ? "controlled" : "recommend",
+    allowed_auto_tasks: fd.getAll("allowed_auto_tasks").map(String).filter((t) => allowed.includes(t)),
+    daily_enabled: fd.get("daily_enabled") === "on",
+    weekly_enabled: fd.get("weekly_enabled") === "on",
+    monthly_enabled: fd.get("monthly_enabled") === "on",
+    traffic_drop_pct: Math.min(90, Math.max(5, Number(str(fd, "traffic_drop_pct")) || 30)),
+    notify_email: str(fd, "notify_email").includes("@") ? str(fd, "notify_email").slice(0, 200) : null,
+    crawl_max_pages: Math.min(500, Math.max(1, Number(str(fd, "crawl_max_pages")) || 50)),
+    crawl_delay_ms: Math.min(10000, Math.max(200, Number(str(fd, "crawl_delay_ms")) || 500)),
+  };
+  const { error } = await supabase.from("seo_website_settings").update(values).eq("website_id", id);
+  const path = safeBack(fd, `/seo/w/${id}/automation`);
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+export async function saveChecklist(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "manage");
+  const values: Record<string, string> = {};
+  for (const item of SECURITY_CHECKLIST) {
+    const v = str(fd, item.key);
+    if (["done", "partial", "not_done", "unknown"].includes(v)) values[item.key] = v;
+  }
+  await supabase.from("seo_website_settings").update({ security_checklist: values }).eq("website_id", id);
+  back(`/seo/w/${id}/security`, { saved: "1" });
+}
+
+/* ------------------------------ Keywords ------------------------------ */
+
+export async function addKeyword(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = safeBack(fd, `/seo/w/${id}/keywords`);
+  const keywords = list(fd, "keyword");
+  if (!keywords.length) back(path, { error: "Enter a keyword." });
+  const intent = str(fd, "intent");
+  const rows = keywords.map((k) => ({
+    website_id: id, org_id: str(fd, "org"), keyword: k.slice(0, 200),
+    intent: ["informational", "commercial", "navigational", "transactional"].includes(intent) ? intent : null,
+    country: str(fd, "country") || null, language: str(fd, "language") || null,
+    target_url: str(fd, "target_url") || null, priority: ["critical", "high", "medium", "low"].includes(str(fd, "priority")) ? str(fd, "priority") : "medium",
+    cluster: str(fd, "cluster") || null, source: str(fd, "source") === "ai_suggestion" ? "ai_suggestion" : "manual", is_estimate: str(fd, "source") === "ai_suggestion",
+  }));
+  const { error } = await supabase.from("seo_keywords").upsert(rows, { onConflict: "website_id,keyword,country,language", ignoreDuplicates: true });
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+export async function updateKeyword(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const kw = str(fd, "keyword_id");
+  if (fd.get("delete")) await supabase.from("seo_keywords").delete().eq("id", kw).eq("website_id", id);
+  else {
+    const p = str(fd, "priority");
+    await supabase.from("seo_keywords").update({
+      priority: ["critical", "high", "medium", "low"].includes(p) ? p : "medium",
+      target_url: str(fd, "target_url") || null,
+      cluster: str(fd, "cluster") || null,
+    }).eq("id", kw).eq("website_id", id);
+  }
+  back(`/seo/w/${id}/keywords`, { saved: "1" });
+}
+
+/** Imports search volume and difficulty pasted from a keyword tool export, with its source named. */
+export async function importKeywordMetrics(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/keywords`;
+  const source = str(fd, "metrics_source").slice(0, 120);
+  if (source.length < 3) back(path, { error: "Name the data source, e.g. \"Google Keyword Planner, Dec 2026\"." });
+  const { rows, errors } = parseKeywordMetrics(str(fd, "rows"));
+  if (!rows.length) back(path, { error: errors[0] ?? "Paste at least one row: keyword, volume, difficulty." });
+  const { data: site } = await supabase.from("seo_websites").select("org_id, country, primary_language").eq("id", id).single();
+  if (!site) back(path, { error: "Website not found." });
+  const { data: existing } = await supabase.from("seo_keywords").select("id, keyword").eq("website_id", id).limit(5000);
+  const byKw = new Map((existing ?? []).map((e) => [e.keyword.toLowerCase(), e.id]));
+  const now = new Date().toISOString();
+  const inserts = [];
+  for (const r of rows) {
+    const metrics = { search_volume: r.volume, difficulty: r.difficulty, metrics_source: source, last_updated: now };
+    const match = byKw.get(r.keyword.toLowerCase());
+    if (match) await supabase.from("seo_keywords").update(metrics).eq("id", match).eq("website_id", id);
+    else inserts.push({ website_id: id, org_id: site.org_id, keyword: r.keyword, intent: guessIntent(r.keyword), country: site.country, language: site.primary_language, source: "import", priority: "medium", ...metrics });
+  }
+  if (inserts.length) {
+    const { error } = await supabase.from("seo_keywords").upsert(inserts, { onConflict: "website_id,keyword,country,language", ignoreDuplicates: true });
+    if (error) back(path, { error: code(error) });
+  }
+  back(path, { saved: "1", ...(errors.length ? { error: `${errors.length} row(s) skipped. ${errors[0]}` } : {}) });
+}
+
+/* ---------------------------- Competitors ---------------------------- */
+
+export async function addCompetitor(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  let url: string;
+  try {
+    url = normalizeSiteUrl(str(fd, "url"));
+  } catch {
+    back(`/seo/w/${id}/competitors`, { error: "Enter a valid competitor URL." });
+  }
+  const { error } = await supabase.from("seo_competitors").insert({ website_id: id, org_id: str(fd, "org"), name: str(fd, "name") || new URL(url).hostname, url, notes: str(fd, "notes") || null });
+  if (error) back(`/seo/w/${id}/competitors`, { error: code(error) });
+  back(`/seo/w/${id}/competitors`, { saved: "1" });
+}
+
+export async function deleteCompetitor(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  await supabase.from("seo_competitors").delete().eq("id", str(fd, "competitor")).eq("website_id", id);
+  back(`/seo/w/${id}/competitors`, { deleted: "1" });
+}
+
+/* ------------------------------ Backlinks ------------------------------ */
+
+export async function addBacklinks(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/backlinks`;
+  // One link per line: source_url, target_url, anchor (CSV exports from Search Console, Ahrefs, etc.)
+  const rows = str(fd, "links").split(/\r?\n/).slice(0, 2000).map((line) => {
+    const [source, target, ...anchorParts] = line.split(/[,\t]/).map((x) => x.trim().replace(/^"|"$/g, ""));
+    if (!/^https?:\/\//i.test(source ?? "")) return null;
+    const anchor = anchorParts.join(" ").slice(0, 300);
+    const reason = suspiciousReason(source, anchor);
+    return { website_id: id, org_id: str(fd, "org"), source_url: source.slice(0, 1000), target_url: (target && /^https?:/i.test(target) ? target : "").slice(0, 1000) || "(not provided)", anchor: anchor || null, source: str(fd, "mode") === "import" ? "import" : "manual", suspicious: Boolean(reason), suspicious_reason: reason };
+  }).filter((r): r is NonNullable<typeof r> => r !== null);
+  if (!rows.length) back(path, { error: "Add at least one line starting with the linking page URL (https://...)." });
+  const { error } = await supabase.from("seo_backlinks").upsert(rows, { onConflict: "website_id,source_url,target_url", ignoreDuplicates: true });
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+export async function updateBacklink(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const link = str(fd, "link");
+  if (fd.get("delete")) await supabase.from("seo_backlinks").delete().eq("id", link).eq("website_id", id);
+  else await supabase.from("seo_backlinks").update({ status: str(fd, "status") === "lost" ? "lost" : "active", suspicious: fd.get("suspicious") === "on" }).eq("id", link).eq("website_id", id);
+  back(`/seo/w/${id}/backlinks`, { saved: "1" });
+}
+
+/* ------------------------------- Content ------------------------------- */
+
+const CONTENT_TYPES = ["service_page", "product_description", "blog_article", "industry_guide", "landing_page", "location_page", "faq", "comparison", "other"];
+
+export async function saveContent(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase, user } = await guard(id, "content");
+  const contentId = str(fd, "content");
+  const type = CONTENT_TYPES.includes(str(fd, "content_type")) ? str(fd, "content_type") : "other";
+  const status = ["draft", "in_review", "approved", "published"].includes(str(fd, "status")) ? str(fd, "status") : "draft";
+  const values = { content_type: type, title: str(fd, "title").slice(0, 300) || "Untitled", target_keyword: str(fd, "target_keyword") || null, language: str(fd, "language") || "en", body: str(fd, "body").slice(0, 200_000) || null, status };
+  const path = `/seo/w/${id}/content`;
+  if (status === "published") {
+    // Publishing major content is a high-impact change: it needs an approval request.
+    const { data: canManage } = await supabase.rpc("seo_can", { site: id, cap: "manage" });
+    if (!canManage) back(path, { error: "Only owners and SEO managers can mark content as published." });
+  }
+  if (contentId) {
+    const { error } = await supabase.from("seo_content").update(values).eq("id", contentId).eq("website_id", id);
+    if (error) back(path, { error: code(error) });
+  } else {
+    const { error } = await supabase.from("seo_content").insert({ ...values, website_id: id, org_id: str(fd, "org"), created_by: user.id });
+    if (error) back(path, { error: code(error) });
+  }
+  back(path, { saved: "1" });
+}
+
+export async function requestPublish(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "content");
+  const { data: c } = await supabase.from("seo_content").select("id, title, target_keyword, body").eq("id", str(fd, "content")).eq("website_id", id).single();
+  if (!c) back(`/seo/w/${id}/content`, { error: "Draft not found." });
+  const { error } = await supabase.from("seo_approvals").insert({
+    website_id: id, org_id: str(fd, "org"), title: `Publish: ${c.title}`, change_type: "publish_content", agent: "Content SEO Specialist",
+    after_value: (c.body ?? "").slice(0, 20000), reason: `Publish the approved draft targeting "${c.target_keyword ?? "—"}".`, evidence: `Draft ${c.id}`,
+  });
+  if (error) back(`/seo/w/${id}/content`, { error: code(error) });
+  await supabase.from("seo_content").update({ status: "in_review" }).eq("id", c.id);
+  back(`/seo/w/${id}/content`, { saved: "1" });
+}
+
+/* ------------------------------ Approvals ------------------------------ */
+
+export async function createApproval(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "content");
+  const { error } = await supabase.from("seo_approvals").insert({
+    website_id: id, org_id: str(fd, "org"), title: str(fd, "title").slice(0, 300) || "Change request", change_type: str(fd, "change_type") || "other",
+    target_url: str(fd, "target_url") || null, before_value: str(fd, "before_value") || null, after_value: str(fd, "after_value") || null,
+    reason: str(fd, "reason") || null, evidence: str(fd, "evidence") || null, agent: str(fd, "agent") || null,
+  });
+  const path = safeBack(fd, `/seo/w/${id}/overview`);
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+export async function decideApproval(fd: FormData) {
+  const { supabase } = await requireSeoUser();
+  const decision = str(fd, "decision");
+  const path = safeBack(fd, "/seo/approvals");
+  const { error } = ["approved", "rejected"].includes(decision)
+    ? await supabase.rpc("seo_decide_approval", { p_id: str(fd, "approval"), p_decision: decision, p_note: str(fd, "note") })
+    : await supabase.rpc("seo_mark_approval", { p_id: str(fd, "approval"), p_state: decision, p_note: str(fd, "note") });
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+/* ------------------------- Issues, alerts, reports ------------------------- */
+
+export async function updateIssue(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const status = ["open", "fixed", "ignored"].includes(str(fd, "status")) ? str(fd, "status") : "open";
+  await supabase.from("seo_issues").update({ status }).eq("id", Number(str(fd, "issue"))).eq("website_id", id);
+  back(safeBack(fd, `/seo/w/${id}/audit`), { saved: "1" });
+}
+
+export async function updateAlert(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "manage");
+  const status = ["open", "resolved", "accepted"].includes(str(fd, "status")) ? str(fd, "status") : "open";
+  await supabase.from("seo_security_alerts").update({ status, resolved_at: status === "open" ? null : new Date().toISOString() }).eq("id", Number(str(fd, "alert"))).eq("website_id", id);
+  back(`/seo/w/${id}/security`, { saved: "1" });
+}
+
+export async function shareReport(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "manage");
+  await supabase.from("seo_reports").update({ shared_with_client: str(fd, "share") === "1" }).eq("id", str(fd, "report")).eq("website_id", id);
+  back(`/seo/w/${id}/reports`, { saved: "1" });
+}
+
+export async function markNotificationsRead() {
+  const { supabase } = await requireSeoUser();
+  await supabase.from("seo_notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
+  redirect("/seo/notifications");
+}
+
+/* ---------------------------- Integrations ---------------------------- */
+
+export async function selectGoogleProperty(fd: FormData) {
+  const id = str(fd, "website");
+  await guard(id, "manage");
+  const provider = str(fd, "provider");
+  if (provider !== "gsc" && provider !== "ga4") redirect(`/seo/w/${id}/settings`);
+  const [property, label] = str(fd, "property").split("|");
+  const { data: w } = await (getServiceClient()!).from("seo_websites").select("id, org_id").eq("id", id).single();
+  if (!w) redirect("/seo");
+  await setIntegration(w, provider, property ? "connected" : "needs_property", { property_id: property || null, property_label: label || property || null, last_error: null });
+  back(`/seo/w/${id}/settings`, { saved: "1" });
+}
+
+export async function disconnectGoogle(fd: FormData) {
+  const id = str(fd, "website");
+  await guard(id, "manage");
+  await revokeGoogle(id);
+  const db = getServiceClient()!;
+  await db.from("seo_integrations").update({ status: "not_connected", property_id: null, property_label: null, account_email: null, last_error: null }).eq("website_id", id).in("provider", ["google", "gsc", "ga4"]);
+  back(`/seo/w/${id}/settings`, { saved: "1" });
+}
