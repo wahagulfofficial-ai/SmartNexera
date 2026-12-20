@@ -2,6 +2,7 @@ import type { CrawlResult, CrawledPage } from "./crawler";
 import { blocksEverything } from "./robots";
 import type { Agent, Issue, Priority } from "./types";
 import { samePhone, sameText } from "./local";
+import { scriptFor, urlPattern, wrongScript } from "./international";
 
 export type SiteProfile = {
   url: string;
@@ -327,6 +328,49 @@ export function analyzeCrawl(crawl: CrawlResult, site: SiteProfile): Issue[] {
     );
     add(issues, "international", "hreflang_not_reciprocal", "hreflang not reciprocal", "medium", nonReciprocal.map((p) => p.url),
       "A page links to an alternate that does not link back.", "Every alternate must list all the others, including the original page.");
+
+    // International URL structure
+    const patterns = new Map<string, string[]>();
+    for (const p of withHreflang) for (const h of p.data!.hreflang) {
+      if (h.lang === "x-default" || h.lang.split("-")[0] === site.primaryLanguage.split("-")[0]) continue;
+      const pt = urlPattern(h.href, h.lang, site.url);
+      patterns.set(pt, [...(patterns.get(pt) ?? []), p.url]);
+    }
+    if (patterns.has("parameter")) {
+      add(issues, "international", "language_parameter_urls", "Language versions use URL parameters", "low", patterns.get("parameter")!,
+        "Some language versions are addressed with ?lang= style parameters.", "Prefer subdirectories (/ar/), subdomains or country domains; parameters are harder for users and search engines. Changing URLs needs redirects and approval.");
+    }
+    const structural = [...patterns.keys()].filter((k) => ["subdirectory", "subdomain", "cctld", "parameter"].includes(k));
+    if (structural.length > 1) {
+      add(issues, "international", "mixed_url_structure", "Mixed international URL structures", "low", [...new Set(structural.flatMap((k) => patterns.get(k)!))],
+        `Language versions use several patterns: ${structural.join(", ")}.`, "Use one consistent structure for all language versions.");
+    }
+    // Cross-language canonicals cancel hreflang
+    const crossCanon = withHreflang.filter((p) => {
+      const c = p.data!.canonical;
+      if (!c) return false;
+      const resolved = (() => { try { return new URL(c, p.finalUrl).toString().replace(/\/$/, ""); } catch { return ""; } })();
+      const self = p.finalUrl.replace(/\/$/, "");
+      return resolved !== self && p.data!.hreflang.some((h) => h.href.replace(/\/$/, "") === resolved);
+    });
+    add(issues, "international", "canonical_cross_language", "Canonical points to another language version", "high", crossCanon.map((p) => p.url),
+      "These pages set their canonical to a different language alternate, so Google may drop them from results.", "Each language version must have a self-referencing canonical, with hreflang linking the versions.");
+  }
+
+  // Language-specific metadata and untranslated pages (work with or without hreflang)
+  const langOf = (p: CrawledPage) => p.data!.lang || site.primaryLanguage;
+  const metaWrong = indexable.filter((p) => scriptFor(langOf(p)) && (wrongScript(p.data!.title, langOf(p)) || wrongScript(p.data!.metaDescription, langOf(p))));
+  add(issues, "international", "metadata_language_mismatch", "Title or description not in the page's language", "medium", metaWrong.map((p) => p.url),
+    metaWrong.slice(0, 3).map((p) => `${p.url} (lang ${langOf(p)}): "${(p.data!.title ?? "").slice(0, 50)}"`).join(" | "),
+    "Write the SEO title and meta description in the same language as the page, using keywords people search for in that language.");
+  const bodyWrong = indexable.filter((p) => p.data!.lang && p.data!.wordCount >= 80 && wrongScript(p.data!.intro, p.data!.lang));
+  add(issues, "international", "lang_attribute_mismatch", "html lang does not match the page text", "medium", bodyWrong.map((p) => p.url),
+    bodyWrong.slice(0, 3).map((p) => `${p.url} declares lang="${p.data!.lang}"`).join(", "), "Set the html lang attribute to the language the page is actually written in.");
+  if (site.secondaryLanguages.length) {
+    const byHash = groupBy(indexable.filter((p) => p.data!.wordCount > 50), (p) => p.data!.contentHash);
+    const untranslated = [...byHash.values()].filter((g) => g.length > 1 && new Set(g.map(langOf)).size > 1).flatMap((g) => g.map((p) => p.url));
+    add(issues, "international", "untranslated_duplicates", "Language versions with identical (untranslated) content", "high", untranslated,
+      `Pages declared in different languages have the same body text: ${sample(untranslated, 4)}.`, "Translate and localize the content, or remove the language version until it is ready. Identical pages in different language folders are duplicate content.");
   }
 
   /* ----------------------------- Local ----------------------------- */

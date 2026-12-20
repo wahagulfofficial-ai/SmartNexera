@@ -6,6 +6,7 @@ import { saveCitation, saveLocation } from "@/app/seo/actions";
 import { compareNap, localTerms } from "@/lib/seo/local";
 import { isObserved, type Observed } from "@/lib/seo/competitors";
 import { fmtNum } from "@/lib/seo/context";
+import { countryTargeting, languageCoverage, urlPattern } from "@/lib/seo/international";
 
 async function issuesFor(ctx: TabProps["ctx"], agent: string) {
   const { data: audit } = await ctx.supabase.from("seo_audits").select("id").eq("website_id", ctx.site.id).eq("status", "completed").order("started_at", { ascending: false }).limit(1).maybeSingle();
@@ -159,25 +160,71 @@ function LocationForm({ site, l }: { site: TabProps["ctx"]["site"]; l: Record<st
 }
 
 export async function InternationalTab({ ctx }: TabProps) {
-  const { site, supabase } = ctx;
+  const { site, supabase, can } = ctx;
   const { audit, issues } = await issuesFor(ctx, "international");
-  const { data: pages } = audit ? await supabase.from("seo_pages").select("url, data").eq("audit_id", audit.id).limit(200) : { data: [] };
-  const withHreflang = (pages ?? []).filter((p) => ((p.data as { hreflang?: unknown[] }).hreflang ?? []).length);
-  const langs = (pages ?? []).reduce<Record<string, number>>((m, p) => { const l = (p.data as { lang?: string }).lang ?? "(none)"; m[l] = (m[l] ?? 0) + 1; return m; }, {});
+  const [{ data: pages }, { data: gsc }, { data: kws }] = await Promise.all([
+    audit ? supabase.from("seo_pages").select("url, data").eq("audit_id", audit.id).limit(500) : Promise.resolve({ data: [] as { url: string; data: unknown }[] }),
+    supabase.from("seo_gsc_snapshots").select("by_country, start_date, end_date").eq("website_id", site.id).order("fetched_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("seo_keywords").select("keyword, language, country, position, impressions").eq("website_id", site.id).limit(2000),
+  ]);
+  const languages = [site.primary_language, ...(site.secondary_languages ?? [])];
+  const pageData = (pages ?? []).map((p) => ({ url: p.url, hreflang: ((p.data as { hreflang?: { lang: string; href: string }[] }).hreflang ?? []), lang: (p.data as { lang?: string | null }).lang ?? null }));
+  const withHreflang = pageData.filter((p) => p.hreflang.length);
+  const langs = pageData.reduce<Record<string, number>>((m, p) => { const l = p.lang ?? "(none)"; m[l] = (m[l] ?? 0) + 1; return m; }, {});
+  const coverage = languageCoverage(pageData, languages);
+  const patterns = withHreflang.flatMap((p) => p.hreflang.filter((h) => h.lang !== "x-default").map((h) => urlPattern(h.href, h.lang, site.url))).reduce<Record<string, number>>((m, k) => ((m[k] = (m[k] ?? 0) + 1), m), {});
+  const targets = [site.country, ...(site.target_locations ?? [])].filter((x): x is string => Boolean(x));
+  const countryRows = (gsc?.by_country ?? []) as { keys: string[]; clicks: number; impressions: number }[];
+  const targeting = countryTargeting(countryRows, targets);
+  const kwByLang = (kws ?? []).reduce<Record<string, number>>((m, k) => { const key = `${k.language ?? site.primary_language}${k.country ? ` · ${k.country}` : ""}`; m[key] = (m[key] ?? 0) + 1; return m; }, {});
   return (
     <div className="space-y-6">
       <Card>
-        <p className="text-sm">Languages: <strong>{[site.primary_language, ...(site.secondary_languages ?? [])].join(", ")}</strong> · Target: {[site.country, ...(site.target_locations ?? [])].filter(Boolean).join(", ") || "—"}</p>
-        {audit && <p className="mt-1 text-sm text-slate-400">html lang on crawled pages: {Object.entries(langs).map(([l, n]) => `${l} (${n})`).join(", ")} · pages with hreflang: {withHreflang.length}</p>}
+        <p className="text-sm">Languages: <strong>{languages.join(", ")}</strong> · Target countries and places: {targets.join(", ") || "—"}</p>
+        {audit && <p className="mt-1 text-sm text-slate-400">html lang on crawled pages: {Object.entries(langs).map(([l, n]) => `${l} (${n})`).join(", ")} · pages with hreflang: {withHreflang.length} · URL structure: {Object.entries(patterns).map(([k, n]) => `${k.replace("_", " ")} (${n})`).join(", ") || "—"}</p>}
       </Card>
-      <SectionTitle>hreflang audit</SectionTitle>
+
+      <SectionTitle>Language coverage</SectionTitle>
+      {coverage.rows.length ? (
+        <>
+          <Table head={["Page", ...languages]}>
+            {coverage.rows.slice(0, 40).map((r) => <tr key={r.url}><Td className="max-w-xs break-all text-xs">{r.url}</Td>{languages.map((l) => <Td key={l} className="text-xs">{r.has[l.toLowerCase()] ? <span className="text-emerald-300">✓</span> : <span className="text-amber-200">missing</span>}</Td>)}</tr>)}
+          </Table>
+          <p className="text-xs text-slate-500">Missing versions: {languages.map((l) => `${l}: ${coverage.missing[l.toLowerCase()] ?? 0}`).join(" · ")}. Translate the most valuable pages first (see Search Console top pages), written for people in that language, not machine copies.</p>
+        </>
+      ) : <Empty>{languages.length > 1 ? "No hreflang alternates found yet, so language versions cannot be matched. Add hreflang links between each page's language versions." : "This website has one language. Add secondary languages in Settings to audit language versions."}</Empty>}
+
+      <SectionTitle>Country targeting</SectionTitle>
+      {!gsc ? <Empty>Connect Search Console to see how much search visibility each target country gets.</Empty> : targets.length ? (
+        <>
+          <Table head={["Target", "Impressions", "Clicks", "Share of impressions"]}>
+            {targeting.map((t) => <tr key={t.target}><Td>{t.target}{!t.code && <span className="ms-1 text-xs text-slate-500">(not a country)</span>}</Td><Td>{t.code ? fmtNum(t.impressions) : "—"}</Td><Td>{t.code ? fmtNum(t.clicks) : "—"}</Td><Td>{t.code ? `${(t.share * 100).toFixed(1)}%` : "—"}</Td></tr>)}
+          </Table>
+          <p className="text-xs text-slate-500">Google Search Console, {gsc.start_date} to {gsc.end_date}. Top countries overall: {countryRows.slice(0, 6).map((r) => `${r.keys[0].toUpperCase()} ${fmtNum(r.impressions)}`).join(", ")}. Country targeting comes from hreflang region codes (e.g. ar-qa), country domains, local content and links; there is no Search Console setting for it any more.</p>
+        </>
+      ) : <Empty>Add target countries in Settings.</Empty>}
+
+      <SectionTitle>Keywords per language and country</SectionTitle>
+      <Card>
+        <p className="text-sm">{Object.entries(kwByLang).map(([k, n]) => `${k}: ${n}`).join(" · ") || "No keywords yet."}</p>
+        {can.analyst && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {languages.map((l) => <RunButton key={l} websiteId={site.id} job="keyword_ideas" params={{ language: l, country: site.country ?? "" }} label={`AI keyword ideas (${l})`} busyLabel="Researching…" variant="ghost" />)}
+          </div>
+        )}
+        <p className="mt-2 text-xs text-slate-500">Ideas are researched natively in each language (not translated), with intent and a target URL, and are marked unmeasured until real data exists. English, Arabic, Urdu, Hindi and any other language code are supported.</p>
+      </Card>
+
+      <SectionTitle>International audit</SectionTitle>
       {audit ? <Issues issues={issues} /> : <Empty>Run an SEO audit first.</Empty>}
       {withHreflang.length > 0 && (
-        <Table head={["Page", "hreflang alternates"]}>
-          {withHreflang.slice(0, 50).map((p) => <tr key={p.url}><Td className="max-w-xs break-all text-xs">{p.url}</Td><Td className="text-xs">{((p.data as { hreflang: { lang: string; href: string }[] }).hreflang).map((h) => `${h.lang} → ${h.href}`).join(" · ")}</Td></tr>)}
-        </Table>
+        <details className="text-sm"><summary className="cursor-pointer text-slate-400">hreflang alternates per page</summary>
+          <Table head={["Page", "hreflang alternates"]}>
+            {withHreflang.slice(0, 50).map((p) => <tr key={p.url}><Td className="max-w-xs break-all text-xs">{p.url}</Td><Td className="text-xs">{p.hreflang.map((h) => `${h.lang} → ${h.href}`).join(" · ")}</Td></tr>)}
+          </Table>
+        </details>
       )}
-      <p className="text-sm text-slate-400">For language-specific keyword research and localized metadata, use Keywords (choose the language) or ask the AI Assistant in that language. English, Arabic, Urdu, Hindi and others are supported.</p>
+      <p className="text-sm text-slate-400">For a page in another language, use Content Manager and pick the language: the draft is written natively with localized metadata.</p>
     </div>
   );
 }
