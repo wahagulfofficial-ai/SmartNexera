@@ -192,3 +192,31 @@ describe("URL Inspection helpers", () => {
     expect(urls).toEqual(["https://a.com/", "https://a.com/new", "https://a.com/top", "https://a.com/b"]);
   });
 });
+
+describe("on-page checks", () => {
+  it("extracts image, breadcrumb, heading and readability signals", () => {
+    const long = Array.from({ length: 6 }, () => "This sentence has exactly seven words in it.").join(" ");
+    const d = extractPage(`<html><body><nav aria-label="Breadcrumb">Home</nav><h3>Sub</h3><h2>Main</h2><img src="/a.jpg"><img src="/b.webp" width="10" height="10" loading="lazy"><picture><source type="image/avif" srcset="/c.avif"><img src="/c.jpg"></picture><p>${long}</p></body></html>`, "https://example.com/x");
+    expect(d.breadcrumb).toBe(true);
+    expect(d.headingSkip).toBe(true);
+    expect(d.images.map((i) => i.modern)).toEqual([false, true, true]);
+    expect(d.images.map((i) => i.sized)).toEqual([false, true, false]);
+    expect(d.images[1].lazy).toBe(true);
+    expect(d.avgSentenceWords).toBeGreaterThan(6);
+    expect(d.intro.split(" ").length).toBeLessThanOrEqual(100);
+  });
+
+  it("flags target keywords missing from title, H1, description and intro", () => {
+    const html = `<html lang="en"><head><title>Our services</title><meta name="viewport" content="width=device-width"></head><body><h1>Welcome</h1><a href="/">Home</a>${" text".repeat(250)}</body></html>`;
+    const pageData = extractPage(html, "https://example.com/services");
+    const crawl = {
+      startUrl: "https://example.com/", robots: { found: true, allow: [], disallow: [], sitemaps: [], crawlDelaySec: null, raw: "" }, sitemap: { found: true, files: [], urls: [], errors: [] },
+      pages: [{ url: "https://example.com/services", finalUrl: "https://example.com/services", status: 200, chain: [], loop: false, ms: 100, depth: 1, inSitemap: true, xRobots: null, data: pageData }],
+      blockedByRobots: [], inlinks: {}, external: [], httpToHttps: true, homepage: null, stoppedEarly: false,
+    } as unknown as Parameters<typeof analyzeCrawl>[0];
+    const issues = analyzeCrawl(crawl, { url: "https://example.com", isLocalBusiness: false, contactPhone: null, primaryLanguage: "en", secondaryLanguages: [], keywords: [{ keyword: "ai chatbot", target_url: "/services" }] });
+    const kp = issues.find((i) => i.code === "keyword_placement");
+    expect(kp?.evidence).toContain("ai chatbot");
+    expect(kp?.evidence).toContain("title");
+  });
+});

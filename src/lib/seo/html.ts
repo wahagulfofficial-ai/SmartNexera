@@ -16,7 +16,11 @@ export type PageData = {
   wordCount: number;
   contentHash: string;
   links: PageLink[];
-  images: { src: string; alt: string | null }[];
+  images: { src: string; alt: string | null; sized: boolean; lazy: boolean; modern: boolean }[];
+  breadcrumb: boolean; // visible breadcrumb navigation or BreadcrumbList schema
+  intro: string; // first ~100 words of body text
+  avgSentenceWords: number | null;
+  headingSkip: boolean; // an H3 appears before any H2
   hreflang: { lang: string; href: string }[];
   og: { title: boolean; description: boolean; image: boolean };
   jsonLdTypes: string[];
@@ -108,7 +112,27 @@ export function extractPage(html: string, pageUrl: string): PageData {
     wordCount: words.length,
     contentHash: createHash("sha1").update(bodyText.toLowerCase()).digest("hex"),
     links,
-    images: root.querySelectorAll("img").map((i) => ({ src: i.getAttribute("src") ?? "", alt: i.getAttribute("alt") ?? null })),
+    images: root.querySelectorAll("img").map((i) => {
+      const src = i.getAttribute("src") ?? i.getAttribute("data-src") ?? "";
+      const inPictureModern = i.parentNode?.tagName === "PICTURE" && i.parentNode.querySelectorAll("source").some((so) => /webp|avif/i.test(`${so.getAttribute("type") ?? ""} ${so.getAttribute("srcset") ?? ""}`));
+      return {
+        src,
+        alt: i.getAttribute("alt") ?? null,
+        sized: Boolean(i.getAttribute("width") && i.getAttribute("height")) || /aspect-ratio|width\s*:.*height\s*:/i.test(i.getAttribute("style") ?? ""),
+        lazy: (i.getAttribute("loading") ?? "").toLowerCase() === "lazy",
+        modern: inPictureModern || /\.(webp|avif|svg)(\?|#|$)/i.test(src) || /^data:image\/(webp|avif|svg)/i.test(src) || /[?&](fm|format|f)=(webp|avif|auto)/i.test(src) || /\/_next\/image\?/i.test(src),
+      };
+    }),
+    breadcrumb: jsonLdTypes.includes("BreadcrumbList") || Boolean(root.querySelector('nav[aria-label*="breadcrumb" i], [class*="breadcrumb" i], [itemtype*="BreadcrumbList" i]')),
+    intro: words.slice(0, 100).join(" "),
+    avgSentenceWords: (() => {
+      const sentences = bodyText.split(/[.!?؟。]+\s/).map((x) => x.trim()).filter((x) => x.split(" ").length >= 3);
+      return sentences.length >= 5 ? Math.round((sentences.reduce((n, x) => n + x.split(" ").length, 0) / sentences.length) * 10) / 10 : null;
+    })(),
+    headingSkip: (() => {
+      const hs = root.querySelectorAll("h2, h3");
+      return hs.length > 0 && hs[0].tagName === "H3";
+    })(),
     hreflang: root
       .querySelectorAll('link[rel="alternate" i][hreflang]')
       .map((l) => ({ lang: (l.getAttribute("hreflang") ?? "").toLowerCase(), href: normalizeUrl(l.getAttribute("href") ?? "", pageUrl) ?? "" }))

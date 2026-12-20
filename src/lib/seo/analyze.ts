@@ -8,6 +8,8 @@ export type SiteProfile = {
   contactPhone: string | null;
   primaryLanguage: string;
   secondaryLanguages: string[];
+  /** Keywords mapped to a page (target URL), for keyword placement checks. */
+  keywords?: { keyword: string; target_url: string | null }[];
 };
 
 const TITLE_MAX = 60;
@@ -225,6 +227,68 @@ export function analyzeCrawl(crawl: CrawlResult, site: SiteProfile): Issue[] {
     "Prefer short, lowercase, hyphenated URLs for new pages. Changing existing URLs needs redirects and owner approval.");
   add(issues, "onpage", "lang_missing", "Missing html lang attribute", "low", ok.filter((p) => !p.data!.lang).map((p) => p.url),
     "The <html> element has no lang attribute.", "Set lang to the page language, e.g. <html lang=\"en\">.");
+
+  // Heading structure
+  const noSubheads = indexable.filter((p) => p.data!.wordCount >= 600 && p.data!.h2Count === 0);
+  add(issues, "onpage", "no_subheadings", "Long pages without H2 subheadings", "low", noSubheads.map((p) => p.url),
+    `${noSubheads.length} page(s) with 600+ words have no H2, so readers and search engines cannot see the sections.`,
+    "Break the content into sections with descriptive H2 and H3 headings that use related terms naturally.");
+  add(issues, "onpage", "heading_order", "Heading levels skipped", "low", indexable.filter((p) => p.data!.headingSkip).map((p) => p.url),
+    "An H3 appears before any H2 on the page.", "Use headings in order: one H1, then H2 sections, then H3 sub-sections.");
+
+  // Image optimization (format, dimensions, lazy loading). File sizes come from PageSpeed Insights.
+  const legacy = ok.filter((p) => p.data!.images.filter((i) => i.src && !i.modern).length >= 3);
+  add(issues, "onpage", "images_legacy_format", "Images in older formats (JPEG/PNG/GIF)", "low", legacy.map((p) => p.url),
+    `${legacy.reduce((n, p) => n + p.data!.images.filter((i) => i.src && !i.modern).length, 0)} image(s) are not served as WebP or AVIF.`,
+    "Serve WebP or AVIF versions (or use an image CDN), compressed and sized for the display size.");
+  const unsized = ok.filter((p) => p.data!.images.some((i) => i.src && !i.sized));
+  add(issues, "onpage", "images_no_dimensions", "Images without width and height", "low", unsized.map((p) => p.url),
+    `${unsized.reduce((n, p) => n + p.data!.images.filter((i) => i.src && !i.sized).length, 0)} image(s) lack width/height, which causes layout shift (CLS).`,
+    "Set width and height attributes (or CSS aspect-ratio) on every image.");
+  const noLazy = ok.filter((p) => p.data!.images.length >= 6 && !p.data!.images.slice(3).some((i) => i.lazy));
+  add(issues, "onpage", "images_not_lazy", "Below-the-fold images load eagerly", "low", noLazy.map((p) => p.url),
+    "Pages with 6+ images and no loading=\"lazy\" on later images.", "Add loading=\"lazy\" to images below the fold (never to the main above-the-fold image).");
+
+  // Internal and external linking
+  const deadEnds = indexable.filter((p) => !p.data!.links.some((l) => l.internal));
+  add(issues, "onpage", "no_internal_links", "Pages with no internal links", "medium", deadEnds.map((p) => p.url),
+    "These pages link to no other page on the website, so visitors and crawlers hit a dead end.", "Add links to related pages, services and the next step (contact, pricing).");
+  const GENERIC = /^(click here|here|read more|more|learn more|this|link|details|continue|اضغط هنا|المزيد|اقرأ المزيد|هنا|مزید)$/i;
+  const generic = indexable.filter((p) => p.data!.links.filter((l) => l.internal && GENERIC.test(l.anchor.trim())).length >= 2);
+  add(issues, "onpage", "generic_anchors", "Generic link text (\"click here\", \"read more\")", "low", generic.map((p) => p.url),
+    "Internal links whose text does not describe the target page.", "Use descriptive anchor text that names the target page's topic.");
+  const tooManyExt = indexable.filter((p) => p.data!.links.filter((l) => !l.internal).length > 100);
+  add(issues, "onpage", "many_external_links", "Very many external links", "low", tooManyExt.map((p) => p.url),
+    "Pages with more than 100 outbound links.", "Keep external links to useful, trustworthy sources; mark paid or user-generated links with rel=\"sponsored\" or \"ugc\".");
+
+  // Breadcrumbs on deeper pages
+  const noCrumbs = indexable.filter((p) => (p.depth ?? 0) >= 2 && !p.data!.breadcrumb);
+  add(issues, "onpage", "breadcrumbs_missing", "No breadcrumbs on deeper pages", "low", noCrumbs.map((p) => p.url),
+    "Pages two or more clicks deep have no breadcrumb navigation or BreadcrumbList schema.", "Add visible breadcrumbs with BreadcrumbList JSON-LD so Google can show the path in results.");
+
+  // Readability (sentence length; language-neutral)
+  const hard = indexable.filter((p) => p.data!.wordCount >= 300 && (p.data!.avgSentenceWords ?? 0) > 25);
+  add(issues, "content", "long_sentences", "Hard-to-read text (long sentences)", "low", hard.map((p) => p.url),
+    hard.slice(0, 3).map((p) => `${p.url}: ${p.data!.avgSentenceWords} words per sentence on average`).join(", "),
+    "Aim for about 15-20 words per sentence, short paragraphs and lists.");
+
+  // Keyword placement for keywords mapped to a page
+  const pathOf = (u: string) => { try { return new URL(u, site.url).pathname.replace(/\/$/, "") || "/"; } catch { return ""; } };
+  const byPath = new Map(indexable.map((p) => [pathOf(p.finalUrl), p]));
+  const misses: { url: string; text: string }[] = [];
+  for (const k of site.keywords ?? []) {
+    if (!k.target_url) continue;
+    const pg = byPath.get(pathOf(k.target_url));
+    if (!pg) continue;
+    const kw = k.keyword.toLowerCase();
+    const where = [
+      ["title", pg.data!.title], ["H1", pg.data!.h1.join(" ")], ["meta description", pg.data!.metaDescription], ["first 100 words", pg.data!.intro],
+    ].filter(([, v]) => !(v ?? "").toLowerCase().includes(kw)).map(([n]) => n);
+    if (where.length >= 2) misses.push({ url: pg.url, text: `"${k.keyword}" missing from ${where.join(", ")} of ${pg.url}` });
+  }
+  add(issues, "onpage", "keyword_placement", "Target keyword missing from key places", "medium", misses.map((m) => m.url),
+    misses.slice(0, 3).map((m) => m.text).join(" | "),
+    "Use the page's target keyword (or a close variant) naturally in the title, H1, meta description and opening paragraph. Do not stuff keywords.");
 
   /* ---------------------------- Content ---------------------------- */
   const thin = indexable.filter((p) => p.data!.wordCount < THIN_WORDS && p.depth !== 0);

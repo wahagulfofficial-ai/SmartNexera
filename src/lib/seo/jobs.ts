@@ -113,7 +113,9 @@ export async function runSeoAudit(id: string, trigger: "manual" | "onboarding" |
   if (error || !audit) throw error ?? new Error("audit_insert_failed");
   try {
     const crawl = await crawlSite(w.url, { maxPages: settings?.crawl_max_pages ?? 50, delayMs: settings?.crawl_delay_ms ?? 500, deadline: Date.now() + deadlineMs });
+    const { data: mapped } = await client.from("seo_keywords").select("keyword, target_url").eq("website_id", id).not("target_url", "is", null).limit(300);
     const issues = analyzeCrawl(crawl, {
+      keywords: mapped ?? [],
       url: w.url,
       isLocalBusiness: w.is_local_business,
       contactPhone: w.contact_phone,

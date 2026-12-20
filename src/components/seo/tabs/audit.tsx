@@ -63,6 +63,16 @@ export async function AuditTab({ ctx, sp }: TabProps) {
     : [{ data: [] }, { data: [] }];
   const list = ((issues ?? []) as IssueRow[]).filter((i) => agent === "all" || i.agent === agent).sort((a, b) => ["critical", "high", "medium", "low"].indexOf(a.priority) - ["critical", "high", "medium", "low"].indexOf(b.priority));
   const breakdown = (latest?.score_breakdown ?? {}) as Record<string, number>;
+  // Recommended fixes per page, from the issues that list the page (highest priority first).
+  const PRI = ["critical", "high", "medium", "low"];
+  const fixesByUrl = new Map<string, { title: string; priority: string }[]>();
+  for (const i of [...((issues ?? []) as IssueRow[])].sort((a, b) => PRI.indexOf(a.priority) - PRI.indexOf(b.priority))) {
+    for (const u of (i.affected_urls ?? []) as string[]) {
+      const arr = fixesByUrl.get(u) ?? [];
+      if (!arr.some((x) => x.title === i.title)) arr.push({ title: i.title, priority: i.priority });
+      fixesByUrl.set(u, arr);
+    }
+  }
   const running = history.find((h) => h.status === "running" && startedRecently(h.started_at));
   return (
     <div className="space-y-6">
@@ -87,7 +97,7 @@ export async function AuditTab({ ctx, sp }: TabProps) {
           </div>
           <IssueList issues={list} websiteId={site.id} canEdit={can.analyst} back={`/seo/w/${site.id}/audit`} />
           <SectionTitle>Pages (page-by-page)</SectionTitle>
-          <Table head={["URL", "Status", "Title", "Meta description", "H1", "Words", "Depth", "Inlinks", "ms", ""]}>
+          <Table head={["URL", "Status", "Title", "Meta description", "H1", "Words", "Depth", "Inlinks", "ms", "Recommended fixes", ""]}>
             {(pages ?? []).map((p) => (
               <tr key={p.id}>
                 <Td className="max-w-[16rem] break-all text-xs">{p.url}{p.noindex && <span className="ms-1 text-amber-200">noindex</span>}</Td>
@@ -96,6 +106,9 @@ export async function AuditTab({ ctx, sp }: TabProps) {
                 <Td className="max-w-[14rem] text-xs">{p.meta_description ? `${p.meta_description.slice(0, 90)}…` : <span className="text-amber-200">missing</span>}</Td>
                 <Td className="max-w-[10rem] text-xs">{p.h1 ?? <span className="text-amber-200">missing</span>}</Td>
                 <Td>{fmtNum(p.word_count)}</Td><Td>{p.depth ?? "sitemap"}</Td><Td>{p.inlinks}</Td><Td>{p.response_ms}</Td>
+                <Td className="min-w-[12rem] text-xs">{(fixesByUrl.get(p.url) ?? []).length ? (
+                  <ul className="space-y-0.5">{fixesByUrl.get(p.url)!.slice(0, 4).map((f) => <li key={f.title}><PriorityBadge p={f.priority} /> {f.title}</li>)}{fixesByUrl.get(p.url)!.length > 4 && <li className="text-slate-500">+{fixesByUrl.get(p.url)!.length - 4} more</li>}</ul>
+                ) : <span className="text-emerald-300/80">No issues found</span>}</Td>
                 <Td>{can.content && p.status_code === 200 && <RunButton websiteId={site.id} job="page_suggestions" params={{ pageId: String(p.id) }} label="Suggest" busyLabel="…" variant="ghost" />}</Td>
               </tr>
             ))}
