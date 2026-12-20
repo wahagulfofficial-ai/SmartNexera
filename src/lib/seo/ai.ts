@@ -202,15 +202,19 @@ export async function analyzeCompetitor(ctx: WebsiteContext, competitor: { name:
   const page = home.status === 200 ? extractPage(home.body, home.finalUrl) : null;
   const sm = await fetchUrl(robots.sitemaps[0] ?? `${origin}/sitemap.xml`, { maxBytes: 5_000_000 });
   const sitemapUrls = sm.status === 200 ? (sm.body.match(/<loc>/g) ?? []).length : null;
+  // Page paths from the competitor's public sitemap reveal the topics it targets.
+  const sitemapPaths = sm.status === 200
+    ? [...sm.body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => { try { return decodeURIComponent(new URL(m[1]).pathname); } catch { return ""; } }).filter((p) => p.length > 1 && !/\.xml$/i.test(p)).slice(0, 300)
+    : [];
   const observed = page
-    ? { status: home.status, title: page.title, meta_description: page.metaDescription, h1: page.h1, h2_count: page.h2Count, word_count: page.wordCount, schema: page.jsonLdTypes, hreflang: page.hreflang.map((h) => h.lang), internal_links: page.links.filter((l) => l.internal).length, sitemap_entries: sitemapUrls, response_ms: home.ms }
+    ? { status: home.status, title: page.title, meta_description: page.metaDescription, h1: page.h1, h2_count: page.h2Count, word_count: page.wordCount, schema: page.jsonLdTypes, hreflang: page.hreflang.map((h) => h.lang), internal_links: page.links.filter((l) => l.internal).length, sitemap_entries: sitemapUrls, sitemap_paths: sitemapPaths, response_ms: home.ms }
     : { status: home.status || home.error };
   const comp = SPECIALISTS.find((s) => s.id === "competitor")!;
-  const r = await structured<{ comparison: string; opportunities: { title: string; priority: string; why: string }[] }>(
+  const r = await structured<{ comparison: string; opportunities: { title: string; priority: string; why: string }[]; keyword_gaps: { keyword: string; intent: string; evidence: string; priority: string }[] }>(
     `You are the ${comp.name}. ${comp.focus}\nRules: ${comp.rules.join(" ")}\n\n${DECISION_RULES}`,
-    `Compare our website with this competitor using only the observed facts (homepage only; no traffic or backlink data is available unless shown). Identify differentiated content and SEO opportunities for us.\n<competitor name="${competitor.name}" url="${competitor.url}">${JSON.stringify(observed)}</competitor>\n<our_website>${JSON.stringify({ website: ctx.website, audit: ctx.seo_audit && { score: ctx.seo_audit.score, issues: ctx.seo_audit.issues.slice(0, 20) }, keywords: ctx.keywords.slice(0, 30) }).slice(0, 40_000)}</our_website>`,
+    `Compare our website with this competitor using only the observed facts (homepage only; no traffic or backlink data is available unless shown). Identify differentiated content and SEO opportunities for us. Also list keyword gaps: topics the competitor clearly targets (from its title, headings or sitemap page paths) that are missing from our keyword list. Quote the evidence (e.g. the competitor URL path). Never give search volume or difficulty.\n<competitor name="${competitor.name}" url="${competitor.url}">${JSON.stringify(observed)}</competitor>\n<our_website>${JSON.stringify({ website: ctx.website, audit: ctx.seo_audit && { score: ctx.seo_audit.score, issues: ctx.seo_audit.issues.slice(0, 20) }, keywords: ctx.keywords.slice(0, 30) }).slice(0, 40_000)}</our_website>`,
     "competitor_comparison",
-    obj({ comparison: str, opportunities: arr(obj({ title: str, priority: prio, why: str })) }),
+    obj({ comparison: str, opportunities: arr(obj({ title: str, priority: prio, why: str })), keyword_gaps: arr(obj({ keyword: str, intent: { type: "string", enum: ["informational", "commercial", "navigational", "transactional"] }, evidence: str, priority: prio })) }),
   );
   return { observed, ...r, fetched_at: new Date().toISOString() };
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { guessIntent, parseKeywordMetrics } from "@/lib/seo/keywords";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -249,6 +250,34 @@ export async function updateKeyword(fd: FormData) {
     }).eq("id", kw).eq("website_id", id);
   }
   back(`/seo/w/${id}/keywords`, { saved: "1" });
+}
+
+/** Imports search volume and difficulty pasted from a keyword tool export, with its source named. */
+export async function importKeywordMetrics(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/keywords`;
+  const source = str(fd, "metrics_source").slice(0, 120);
+  if (source.length < 3) back(path, { error: "Name the data source, e.g. \"Google Keyword Planner, Dec 2026\"." });
+  const { rows, errors } = parseKeywordMetrics(str(fd, "rows"));
+  if (!rows.length) back(path, { error: errors[0] ?? "Paste at least one row: keyword, volume, difficulty." });
+  const { data: site } = await supabase.from("seo_websites").select("org_id, country, primary_language").eq("id", id).single();
+  if (!site) back(path, { error: "Website not found." });
+  const { data: existing } = await supabase.from("seo_keywords").select("id, keyword").eq("website_id", id).limit(5000);
+  const byKw = new Map((existing ?? []).map((e) => [e.keyword.toLowerCase(), e.id]));
+  const now = new Date().toISOString();
+  const inserts = [];
+  for (const r of rows) {
+    const metrics = { search_volume: r.volume, difficulty: r.difficulty, metrics_source: source, last_updated: now };
+    const match = byKw.get(r.keyword.toLowerCase());
+    if (match) await supabase.from("seo_keywords").update(metrics).eq("id", match).eq("website_id", id);
+    else inserts.push({ website_id: id, org_id: site.org_id, keyword: r.keyword, intent: guessIntent(r.keyword), country: site.country, language: site.primary_language, source: "import", priority: "medium", ...metrics });
+  }
+  if (inserts.length) {
+    const { error } = await supabase.from("seo_keywords").upsert(inserts, { onConflict: "website_id,keyword,country,language", ignoreDuplicates: true });
+    if (error) back(path, { error: code(error) });
+  }
+  back(path, { saved: "1", ...(errors.length ? { error: `${errors.length} row(s) skipped. ${errors[0]}` } : {}) });
 }
 
 /* ---------------------------- Competitors ---------------------------- */

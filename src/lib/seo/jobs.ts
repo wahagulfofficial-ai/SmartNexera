@@ -3,6 +3,7 @@ import { resolveTxt } from "node:dns/promises";
 import { Resend } from "resend";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { crawlSite } from "./crawler";
+import { brandTerms, guessIntent } from "./keywords";
 import { analyzeCrawl, analyzePerformance, architectureSummary, issueCounts, scoreIssues } from "./analyze";
 import { auditSecurity } from "./security";
 import { runPageSpeed } from "./pagespeed";
@@ -285,9 +286,11 @@ export async function syncGoogle(id: string, opts: { thresholdPct?: number } = {
       else if (notIndexed.length >= 3) alerts.push(`${notIndexed.length} inspected pages are not indexed by Google.`);
       // Measured positions from Search Console become the keyword database's ranking data.
       const now = new Date().toISOString();
+      const brands = brandTerms(w);
       const rows = snap.by_query.slice(0, 500).map((r) => ({
         org_id: w.org_id, website_id: id, keyword: r.keys[0].slice(0, 200), position: Math.round(r.position * 100) / 100, clicks: r.clicks, impressions: r.impressions,
         position_source: "Google Search Console (avg. position, last 28 days)", source: "search_console", country: null, language: null, last_updated: now, is_estimate: false,
+        intent: guessIntent(r.keys[0], brands),
       }));
       if (rows.length) {
         // Keep manual fields; update measured ones for existing keywords.
