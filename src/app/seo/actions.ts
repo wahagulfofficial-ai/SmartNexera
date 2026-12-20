@@ -356,6 +356,42 @@ export async function updateBacklink(fd: FormData) {
   back(`/seo/w/${id}/backlinks`, { saved: "1" });
 }
 
+/** Sends a link-building opportunity to Approvals as an outreach request. Nothing is sent automatically. */
+export async function requestOutreach(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/backlinks`;
+  const oppId = str(fd, "opportunity");
+  const { data: o } = oppId ? await supabase.from("seo_link_opportunities").select("id, org_id, kind, title, target, why, approach").eq("id", oppId).eq("website_id", id).single() : { data: null };
+  const title = o?.title ?? str(fd, "title");
+  if (!title) back(path, { error: "Opportunity not found." });
+  const { data: appr, error } = await supabase.from("seo_approvals").insert({
+    website_id: id, org_id: o?.org_id ?? str(fd, "org"), title: `Outreach: ${title}`.slice(0, 300), change_type: "outreach", agent: "Off-Page SEO & Backlink Specialist",
+    target_url: (o?.target ?? str(fd, "target")).slice(0, 1000) || null, after_value: (o?.approach ?? str(fd, "approach")).slice(0, 5000) || null,
+    reason: (o?.why ?? str(fd, "why")).slice(0, 2000) || null, evidence: o ? `Link opportunity (${o.kind})` : "Data-driven link opportunity",
+  }).select("id").single();
+  if (error) back(path, { error: code(error) });
+  if (o) await supabase.from("seo_link_opportunities").update({ status: "outreach_requested", approval_id: appr?.id ?? null }).eq("id", o.id);
+  back(path, { saved: "1" });
+}
+
+export async function updateLinkOpportunity(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const status = str(fd, "status");
+  if (["new", "won", "dismissed"].includes(status)) await supabase.from("seo_link_opportunities").update({ status }).eq("id", str(fd, "opportunity")).eq("website_id", id);
+  back(`/seo/w/${id}/backlinks`, { saved: "1" });
+}
+
+/** Saves a competitor's referring domains pasted from a provider export (for link intersect). */
+export async function saveCompetitorDomains(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const domains = [...new Set(str(fd, "domains").split(/[\s,;]+/).map((d) => d.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]).filter((d) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)))].slice(0, 5000);
+  await supabase.from("seo_competitors").update({ referring_domains: domains }).eq("id", str(fd, "competitor")).eq("website_id", id);
+  back(`/seo/w/${id}/backlinks`, { saved: "1" });
+}
+
 /* ------------------------------- Content ------------------------------- */
 
 const CONTENT_TYPES = ["service_page", "product_description", "blog_article", "industry_guide", "landing_page", "location_page", "faq", "comparison", "educational", "other"];

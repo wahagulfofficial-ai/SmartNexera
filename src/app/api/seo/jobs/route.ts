@@ -3,8 +3,10 @@ import { z } from "zod";
 import { getServerClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/rate-limit";
-import { runPerformance, runSecurityAudit, runSeoAudit, syncGoogle } from "@/lib/seo/jobs";
-import { analyzeCompetitor, CONTENT_TYPE_GUIDE, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
+import { checkBacklinks, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle } from "@/lib/seo/jobs";
+import { hostOf, profileAnalysis } from "@/lib/seo/backlinks";
+import { brandTerms } from "@/lib/seo/keywords";
+import { analyzeCompetitor, CONTENT_TYPE_GUIDE, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestLinkOpportunities, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
 import { saveReport } from "@/lib/seo/automation";
 
 // Audits crawl politely (one page at a time with a delay) and AI drafts can take a minute or two.
@@ -12,7 +14,7 @@ export const maxDuration = 300;
 
 const body = z.object({
   websiteId: z.string().uuid(),
-  job: z.enum(["seo_audit", "security_audit", "pagespeed", "google_sync", "strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "report"]),
+  job: z.enum(["seo_audit", "security_audit", "pagespeed", "google_sync", "strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "report", "backlink_check", "link_opportunities"]),
   params: z.record(z.string(), z.string().max(4000)).default({}),
 });
 
@@ -20,8 +22,9 @@ const body = z.object({
 const CAP: Record<z.infer<typeof body>["job"], "manage" | "analyst" | "content"> = {
   seo_audit: "manage", security_audit: "manage", pagespeed: "manage", google_sync: "manage", strategy: "manage",
   content_brief: "content", keyword_ideas: "analyst", page_suggestions: "content", competitor: "analyst", report: "manage",
+  backlink_check: "analyst", link_opportunities: "analyst",
 };
-const AI_JOBS = new Set(["strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor"]);
+const AI_JOBS = new Set(["strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "link_opportunities"]);
 
 export async function POST(request: Request) {
   const supabase = await getServerClient();
@@ -112,6 +115,24 @@ export async function POST(request: Request) {
           if (error) throw error;
         }
         message = `${suggestions.length} change(s) sent for approval.`;
+        break;
+      }
+      case "backlink_check": {
+        const r = await checkBacklinks(websiteId, 240_000);
+        message = `Checked ${r.checked} linking page(s): ${r.found} still link, ${r.missing} no longer link, ${r.errors} could not be loaded. ${r.lost} newly lost.`;
+        break;
+      }
+      case "link_opportunities": {
+        const ctx = await websiteContext(supabase, websiteId);
+        const { data: links } = await supabase.from("seo_backlinks").select("source_url, target_url, anchor, rel, status, suspicious, first_seen, lost_at").eq("website_id", websiteId).limit(2000);
+        const { data: w } = await supabase.from("seo_websites").select("name, business_name, url").eq("id", websiteId).single();
+        const profile = profileAnalysis(links ?? [], w ? brandTerms(w) : [], ctx.keywords.map((k) => k.keyword));
+        const opps = await suggestLinkOpportunities(ctx, profile, [...new Set((links ?? []).map((l) => hostOf(l.source_url)))]);
+        if (opps.length) {
+          const { error } = await supabase.from("seo_link_opportunities").insert(opps.map((o) => ({ website_id: websiteId, org_id: site.org_id, kind: o.kind, title: o.title.slice(0, 300), target: o.target.slice(0, 500), why: o.why.slice(0, 2000), approach: o.approach.slice(0, 2000), priority: o.priority, source: "ai" })));
+          if (error) throw error;
+        }
+        message = `${opps.length} link-building opportunities added. Outreach needs approval.`;
         break;
       }
       case "competitor": {

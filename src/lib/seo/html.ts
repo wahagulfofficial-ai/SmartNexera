@@ -2,7 +2,7 @@ import { parse, type HTMLElement } from "node-html-parser";
 import { createHash } from "node:crypto";
 import { normalizeUrl } from "./net";
 
-export type PageLink = { url: string; internal: boolean; nofollow: boolean; anchor: string };
+export type PageLink = { url: string; internal: boolean; nofollow: boolean; anchor: string; rel?: string };
 export type PageData = {
   title: string | null;
   metaDescription: string | null;
@@ -63,6 +63,7 @@ export function extractPage(html: string, pageUrl: string): PageData {
       url: u,
       internal: host === origin.hostname.replace(/^www\./, ""),
       nofollow: /nofollow/i.test(a.getAttribute("rel") ?? ""),
+      rel: (a.getAttribute("rel") ?? "").toLowerCase().split(/\s+/).filter((r) => ["nofollow", "sponsored", "ugc"].includes(r)).join(" ") || undefined,
       anchor: text(a).slice(0, 120),
     });
   }

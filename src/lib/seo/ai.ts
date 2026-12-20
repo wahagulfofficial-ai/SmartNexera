@@ -241,3 +241,20 @@ export async function analyzeCompetitor(ctx: WebsiteContext, competitor: { name:
   );
   return { observed, observed_self: observedSelf, ...r, fetched_at: new Date().toISOString() };
 }
+
+/* ------------------------- Link-building opportunities ------------------------- */
+
+export const LINK_KINDS = ["industry_site", "broken_link", "digital_pr", "directory", "unlinked_mention", "resource_page", "other"] as const;
+export type LinkOpportunity = { kind: (typeof LINK_KINDS)[number]; title: string; target: string; why: string; approach: string; priority: string };
+
+/** Legitimate link-building ideas. Never paid links, PBNs, schemes or exchanges. Outreach always goes to Approvals. */
+export async function suggestLinkOpportunities(ctx: WebsiteContext, profile: unknown, referringDomains: string[]): Promise<LinkOpportunity[]> {
+  const off = SPECIALISTS.find((s) => s.id === "offpage")!;
+  const r = await structured<{ opportunities: LinkOpportunity[] }>(
+    `You are the ${off.name}. ${off.focus}\nRules: ${off.rules.join(" ")}\n\n${DECISION_RULES}`,
+    `Suggest 12-15 legitimate link-building opportunities for this website: relevant industry websites and associations, broken-link opportunities (what kind of resource pages in this niche often have dead links and what page of ours could replace them), digital PR angles based on real things the business does or knows, relevant business directories for its country and industry, unlinked brand mentions to look for, and resource pages. For each give the target (a well-known organization or directory you are confident exists, or a clear description of the type of site; never invent URLs), why it is relevant, and a respectful outreach approach. Skip domains that already link to us. Never suggest buying links, private blog networks, link exchanges, automated outreach or anything manipulative. All outreach will be reviewed by a person.\n\n<website_data>${JSON.stringify({ website: ctx.website, competitors: ctx.competitors, content: ctx.content, keywords: ctx.keywords.slice(0, 20) }).slice(0, 40_000)}</website_data>\n<backlink_profile>${JSON.stringify({ profile, already_linking_domains: referringDomains.slice(0, 200) })}</backlink_profile>`,
+    "link_opportunities",
+    obj({ opportunities: arr(obj({ kind: { type: "string", enum: [...LINK_KINDS] }, title: str, target: str, why: str, approach: str, priority: prio })) }),
+  );
+  return r.opportunities;
+}

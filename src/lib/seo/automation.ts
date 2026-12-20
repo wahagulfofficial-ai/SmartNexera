@@ -1,6 +1,6 @@
 import "server-only";
 import { getServiceClient } from "@/lib/supabase/admin";
-import { checkAvailability, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle } from "./jobs";
+import { checkAvailability, checkBacklinks, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle } from "./jobs";
 import { buildSecurityReport, buildSeoReport, type ReportPeriod } from "./report";
 
 /**
@@ -72,6 +72,7 @@ export async function runAutomationForSite(siteId: string, now: Date, budgetMs: 
     });
     if (left() > 100_000) await step(db, site, "weekly", "pagespeed", async () => { await runPerformance(site.id); return "mobile and desktop measured"; });
     await step(db, site, "weekly", "seo_report", async () => { await saveReport(db, site, "seo", "weekly", null); return "weekly SEO report generated"; });
+    if (left() > 90_000) await step(db, site, "weekly", "backlink_check", async () => { const r = await checkBacklinks(site.id, Math.min(60_000, left() - 30_000), 40); return `${r.checked} linking pages checked, ${r.lost} newly lost`; });
   }
   if (due.monthly && site.verified_at && left() > 40_000) {
     await step(db, site, "monthly", "security_audit", async () => { const r = await runSecurityAudit(site.id, "monthly"); return `score ${r.score}, ${r.findings} finding(s)`; });

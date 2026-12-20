@@ -7,8 +7,10 @@ import { brandTerms, guessIntent } from "./keywords";
 import { analyzeCrawl, analyzePerformance, architectureSummary, issueCounts, scoreIssues } from "./analyze";
 import { auditSecurity } from "./security";
 import { runPageSpeed } from "./pagespeed";
-import { detectTechnology } from "./html";
-import { fetchUrl } from "./net";
+import { detectTechnology, extractPage } from "./html";
+import { findLinkTo } from "./backlinks";
+import { isAllowed, parseRobots } from "./robots";
+import { BOT_TOKEN, fetchUrl } from "./net";
 import { detectDrop, fetchGaSnapshot, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate, inspectUrls, pickInspectionUrls } from "./google";
 
 /**
@@ -257,6 +259,62 @@ export async function runPerformance(id: string) {
 
 export async function setIntegration(w: Pick<WebsiteRow, "id" | "org_id">, provider: string, status: string, extra: Record<string, unknown> = {}) {
   await db().from("seo_integrations").upsert({ org_id: w.org_id, website_id: w.id, provider, status, ...extra, updated_at: new Date().toISOString() }, { onConflict: "website_id,provider" });
+}
+
+/* ---------------------------- Backlink monitoring ---------------------------- */
+
+/**
+ * Re-checks tracked backlinks by fetching each linking page once (respecting that site's robots.txt,
+ * one request at a time with a pause). Marks links found / lost and records anchor and rel.
+ */
+export async function checkBacklinks(id: string, deadlineMs = 200_000, limit = 80) {
+  const w = await loadWebsite(id);
+  const client = db();
+  const deadline = Date.now() + deadlineMs;
+  const siteHost = new URL(w.url).hostname;
+  const { data: links } = await client.from("seo_backlinks").select("id, source_url, target_url, status, anchor").eq("website_id", id).order("last_checked", { ascending: true, nullsFirst: true }).limit(limit);
+  const robotsCache = new Map<string, ReturnType<typeof parseRobots>>();
+  let found = 0, missing = 0, errors = 0;
+  const newlyLost: string[] = [];
+  for (const l of links ?? []) {
+    if (Date.now() > deadline) break;
+    let origin: string;
+    try { origin = new URL(l.source_url).origin; } catch { continue; }
+    if (!robotsCache.has(origin)) {
+      const r = await fetchUrl(`${origin}/robots.txt`, { maxBytes: 200_000 }).catch(() => null);
+      robotsCache.set(origin, parseRobots(r?.status === 200 ? r.body : "", BOT_TOKEN, r?.status === 200));
+    }
+    const now = new Date().toISOString();
+    if (!isAllowed(robotsCache.get(origin)!, new URL(l.source_url).pathname)) {
+      await client.from("seo_backlinks").update({ check_status: "blocked_by_robots", check_detail: "The linking site's robots.txt does not allow our crawler.", last_checked: now }).eq("id", l.id);
+      continue;
+    }
+    const res = await fetchUrl(l.source_url, { maxBytes: 2_000_000 }).catch(() => null);
+    if (!res || res.status !== 200) {
+      errors++;
+      // A 404/410 linking page means the link is gone; other errors may be temporary.
+      const gone = res && (res.status === 404 || res.status === 410);
+      await client.from("seo_backlinks").update({
+        check_status: gone ? "missing" : "page_error", check_detail: `Linking page returned ${res?.status || res?.error || "no response"}.`, last_checked: now,
+        ...(gone && l.status !== "lost" ? { status: "lost", lost_at: now } : {}),
+      }).eq("id", l.id);
+      if (gone && l.status !== "lost") newlyLost.push(l.source_url);
+    } else {
+      const page = extractPage(res.body, res.finalUrl);
+      const hit = findLinkTo(page.links, siteHost, l.target_url);
+      if (hit) {
+        found++;
+        await client.from("seo_backlinks").update({ status: "active", lost_at: null, check_status: "found", check_detail: null, anchor: hit.anchor || l.anchor, rel: hit.rel, last_checked: now }).eq("id", l.id);
+      } else {
+        missing++;
+        await client.from("seo_backlinks").update({ check_status: "missing", check_detail: "The page no longer links to this website.", last_checked: now, ...(l.status !== "lost" ? { status: "lost", lost_at: now } : {}) }).eq("id", l.id);
+        if (l.status !== "lost") newlyLost.push(l.source_url);
+      }
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (newlyLost.length) await notify(w, "warning", `${newlyLost.length} backlink(s) lost`, newlyLost.slice(0, 10).join("\n"), siteLink(w, "backlinks"));
+  return { checked: (links ?? []).length, found, missing, errors, lost: newlyLost.length };
 }
 
 /* ---------------------------- Google sync ---------------------------- */

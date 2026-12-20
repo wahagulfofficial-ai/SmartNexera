@@ -1,6 +1,8 @@
 import type { TabProps } from "@/lib/seo/tabs";
 import { fmtDateTime, fmtNum } from "@/lib/seo/context";
-import { addBacklinks, addCompetitor, deleteCompetitor, updateBacklink, updateCompetitorMetrics } from "@/app/seo/actions";
+import { addBacklinks, addCompetitor, deleteCompetitor, requestOutreach, saveCompetitorDomains, updateBacklink, updateCompetitorMetrics, updateLinkOpportunity } from "@/app/seo/actions";
+import { hostOf, linkIntersect, profileAnalysis, withinDays } from "@/lib/seo/backlinks";
+import { brandTerms } from "@/lib/seo/keywords";
 import { COMPETITOR_METRICS, isObserved, type Observed } from "@/lib/seo/competitors";
 import { RunButton } from "../run-button";
 import { Card, Empty, Field, PriorityBadge, SectionTitle, Stat, SubmitButton, Table, Td, inputClass } from "../ui";
@@ -111,9 +113,24 @@ export async function CompetitorsTab({ ctx }: TabProps) {
 
 export async function BacklinksTab({ ctx }: TabProps) {
   const { supabase, site, can } = ctx;
-  const { data: links } = await supabase.from("seo_backlinks").select("*").eq("website_id", site.id).order("created_at", { ascending: false }).limit(1000);
+  const [{ data: links }, { data: opps }, { data: comps }, { data: kws }, audit] = await Promise.all([
+    supabase.from("seo_backlinks").select("*").eq("website_id", site.id).order("created_at", { ascending: false }).limit(2000),
+    supabase.from("seo_link_opportunities").select("*").eq("website_id", site.id).neq("status", "dismissed").order("created_at", { ascending: false }).limit(100),
+    supabase.from("seo_competitors").select("id, name, referring_domains").eq("website_id", site.id),
+    supabase.from("seo_keywords").select("keyword").eq("website_id", site.id).limit(500),
+    supabase.from("seo_audits").select("id").eq("website_id", site.id).eq("status", "completed").order("finished_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
   const list = links ?? [];
-  const domains = new Set(list.map((l) => { try { return new URL(l.source_url).hostname.replace(/^www\./, ""); } catch { return l.source_url; } }));
+  const domains = new Set(list.map((l) => hostOf(l.source_url) || l.source_url));
+  const profile = profileAnalysis(list, brandTerms(site), (kws ?? []).map((k) => k.keyword));
+  // Link reclaim: backlinks pointing at pages of ours that are broken in the latest audit.
+  const { data: brokenPages } = audit.data ? await supabase.from("seo_pages").select("url, status_code").eq("audit_id", audit.data.id).gte("status_code", 400).limit(500) : { data: [] as { url: string; status_code: number }[] };
+  const brokenSet = new Set((brokenPages ?? []).map((p) => p.url.replace(/\/$/, "")));
+  const reclaim = list.filter((l) => l.status === "active" && brokenSet.has(l.target_url.replace(/\/$/, "")));
+  const intersect = linkIntersect((comps ?? []).map((c) => ({ name: c.name, domains: c.referring_domains ?? [] })), [...domains]).slice(0, 50);
+  const recent = list.filter((l) => withinDays(l.first_seen, 30));
+  const lost = list.filter((l) => l.status === "lost").sort((a, b) => String(b.lost_at ?? "").localeCompare(String(a.lost_at ?? ""))).slice(0, 20);
+  const KIND: Record<string, string> = { industry_site: "Industry site", broken_link: "Broken-link", digital_pr: "Digital PR", directory: "Directory", unlinked_mention: "Unlinked mention", resource_page: "Resource page", link_reclaim: "Link reclaim", competitor_intersect: "Competitor intersect", other: "Other" };
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 text-sm text-slate-300">
@@ -122,8 +139,43 @@ export async function BacklinksTab({ ctx }: TabProps) {
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Links tracked" value={list.length} /><Stat label="Referring domains" value={domains.size} />
-        <Stat label="Lost" value={list.filter((l) => l.status === "lost").length} /><Stat label="Flagged suspicious" value={list.filter((l) => l.suspicious).length} />
+        <Stat label="Lost" value={list.filter((l) => l.status === "lost").length} hint={`${profile.lostLinks} in the last 30 days`} /><Stat label="Flagged suspicious" value={list.filter((l) => l.suspicious).length} />
       </div>
+      {can.analyst && list.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <RunButton websiteId={site.id} job="backlink_check" label="Check links now" busyLabel="Visiting linking pages politely…" variant="ghost" />
+          <span className="text-xs text-slate-500">Visits each linking page once (respecting its robots.txt) to confirm the link, its anchor and rel. Runs weekly when automation is on.</span>
+        </div>
+      )}
+      {list.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-3">
+          <Card>
+            <p className="mb-2 font-semibold">Anchor text</p>
+            <ul className="space-y-1 text-sm">{Object.entries(profile.anchors).sort((a, b) => b[1] - a[1]).map(([k, v]) => <li key={k} className="flex justify-between"><span className="capitalize text-slate-400">{k.replace("_", " ")}</span><span>{v}</span></li>)}</ul>
+          </Card>
+          <Card>
+            <p className="mb-2 font-semibold">Link attributes</p>
+            <ul className="space-y-1 text-sm">{Object.entries(profile.rel).map(([k, v]) => <li key={k} className="flex justify-between"><span className="text-slate-400">{k}</span><span>{v}</span></li>)}</ul>
+            <p className="mt-2 text-xs text-slate-500">From the last live check; unchecked links count as follow.</p>
+          </Card>
+          <Card>
+            <p className="mb-2 font-semibold">Top referring domains</p>
+            <ul className="space-y-1 text-sm">{profile.topDomains.map((d) => <li key={d.domain} className="flex justify-between gap-2"><span className="truncate text-slate-400">{d.domain}</span><span>{d.links}</span></li>)}</ul>
+          </Card>
+        </div>
+      )}
+      {profile.flags.length > 0 && (
+        <Card>
+          <p className="mb-2 font-semibold">Patterns to review</p>
+          <ul className="space-y-2 text-sm">{profile.flags.map((f) => <li key={f.pattern}><PriorityBadge p={f.priority} /> <span className="font-medium">{f.pattern}</span> <span className="text-slate-400">{f.detail}</span></li>)}</ul>
+        </Card>
+      )}
+      {(recent.length > 0 || lost.length > 0) && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card><p className="mb-2 font-semibold">New in the last 30 days ({recent.length})</p><ul className="space-y-1 text-xs">{recent.slice(0, 15).map((l) => <li key={l.id} className="break-all text-slate-400">{l.source_url}</li>)}</ul></Card>
+          <Card><p className="mb-2 font-semibold">Lost links</p>{lost.length ? <ul className="space-y-1 text-xs">{lost.map((l) => <li key={l.id} className="break-all text-slate-400">{l.source_url} {l.check_detail && <span className="text-amber-200/80">· {l.check_detail}</span>}</li>)}</ul> : <p className="text-sm text-slate-500">None.</p>}</Card>
+        </div>
+      )}
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div>
           {!list.length ? <Empty>No backlinks recorded.</Empty> : (
@@ -160,8 +212,57 @@ export async function BacklinksTab({ ctx }: TabProps) {
           </Card>
         )}
       </div>
-      <SectionTitle>Backlink analysis</SectionTitle>
-      <p className="text-sm text-slate-400">Ask the AI Assistant: &quot;Analyze my backlinks&quot; or &quot;Find legitimate link-building and digital PR opportunities&quot;.</p>
+      <SectionTitle action={can.analyst ? <RunButton websiteId={site.id} job="link_opportunities" label="Find opportunities" busyLabel="Researching…" variant="ghost" /> : undefined}>Link-building opportunities</SectionTitle>
+      {reclaim.length > 0 && (
+        <Card>
+          <p className="mb-2 font-semibold">Reclaim links to broken pages ({reclaim.length})</p>
+          <p className="mb-2 text-sm text-slate-400">These websites link to pages of yours that returned an error in the latest audit. A 301 redirect to the right page (needs approval) or asking the site to update the link recovers them.</p>
+          <ul className="space-y-1 text-xs">{reclaim.slice(0, 20).map((l) => <li key={l.id} className="break-all"><span className="text-slate-400">{l.source_url}</span> → <span className="text-rose-300">{l.target_url}</span></li>)}</ul>
+        </Card>
+      )}
+      {intersect.length > 0 && (
+        <Card>
+          <p className="mb-2 font-semibold">Sites linking to competitors but not to you</p>
+          <Table head={["Domain", "Links to", ""]}>
+            {intersect.slice(0, 25).map((d) => (
+              <tr key={d.domain}><Td className="text-xs">{d.domain}</Td><Td className="text-xs">{d.competitors.join(", ")}</Td>
+                <Td>{can.analyst && <form action={requestOutreach}><input type="hidden" name="website" value={site.id} /><input type="hidden" name="org" value={site.org_id} /><input type="hidden" name="title" value={`Approach ${d.domain}`} /><input type="hidden" name="target" value={`https://${d.domain}/`} /><input type="hidden" name="why" value={`Links to ${d.competitors.join(", ")} but not to us (from competitor backlink exports).`} /><input type="hidden" name="approach" value="Review the site first. If relevant, offer a genuinely useful resource or information; no payment or link exchange." /><button className="text-xs text-cyan hover:underline">Request outreach</button></form>}</Td></tr>
+            ))}
+          </Table>
+        </Card>
+      )}
+      {opps?.length ? (
+        <Table head={["Opportunity", "Type", "Target", "Why / approach", "Priority", ""]}>
+          {opps.map((o) => (
+            <tr key={o.id}>
+              <Td className="font-medium">{o.title}</Td><Td className="text-xs">{KIND[o.kind] ?? o.kind}</Td><Td className="max-w-[12rem] break-all text-xs">{o.target}</Td>
+              <Td className="max-w-md text-xs text-slate-400">{o.why}<div className="mt-1 text-slate-500">{o.approach}</div></Td><Td><PriorityBadge p={o.priority} /></Td>
+              <Td className="text-xs">
+                {o.status === "outreach_requested" ? <span className="text-cyan">Awaiting approval</span> : o.status === "won" ? <span className="text-emerald-300">Won</span> : can.analyst && (
+                  <div className="flex flex-col gap-1">
+                    <form action={requestOutreach}><input type="hidden" name="website" value={site.id} /><input type="hidden" name="opportunity" value={o.id} /><button className="text-cyan hover:underline">Request outreach</button></form>
+                    <form action={updateLinkOpportunity}><input type="hidden" name="website" value={site.id} /><input type="hidden" name="opportunity" value={o.id} /><button name="status" value="won" className="text-emerald-300 hover:underline">Mark won</button> <button name="status" value="dismissed" className="text-slate-500 hover:underline">Dismiss</button></form>
+                  </div>
+                )}
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      ) : <Empty>No opportunities yet. &quot;Find opportunities&quot; asks the Off-Page specialist for relevant industry sites, directories, digital PR angles, broken-link and resource-page ideas. Every outreach goes to Approvals first; nothing is sent automatically.</Empty>}
+      {can.analyst && (comps ?? []).length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-slate-400">Competitor backlinks: paste referring domains from a provider export</summary>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            {(comps ?? []).map((c) => (
+              <form key={c.id} action={saveCompetitorDomains} className="space-y-2">
+                <input type="hidden" name="website" value={site.id} /><input type="hidden" name="competitor" value={c.id} />
+                <Field label={`${c.name} (${(c.referring_domains ?? []).length} domains saved)`}><textarea name="domains" rows={4} defaultValue={(c.referring_domains ?? []).join("\n")} className={`${inputClass} font-mono text-xs`} placeholder="one domain per line" /></Field>
+                <SubmitButton>Save domains</SubmitButton>
+              </form>
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

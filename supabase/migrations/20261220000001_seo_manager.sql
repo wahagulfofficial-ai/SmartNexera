@@ -271,6 +271,8 @@ create table if not exists public.seo_competitors (
   metrics jsonb,
   metrics_source text,
   metrics_updated_at timestamptz,
+  -- Referring domains of the competitor, pasted from a provider export (for link intersect)
+  referring_domains text[] not null default '{}',
   created_at timestamptz not null default now(),
   unique (website_id, url)
 );
@@ -306,9 +308,31 @@ create table if not exists public.seo_backlinks (
   source text not null default 'manual' check (source in ('manual', 'import', 'provider')),
   first_seen date not null default current_date,
   last_checked timestamptz,
+  -- Result of the last live check of the linking page (polite, respects robots.txt)
+  check_status text check (check_status in ('found', 'missing', 'page_error', 'blocked_by_robots')),
+  check_detail text,
+  lost_at timestamptz,
   created_at timestamptz not null default now(),
   unique (website_id, source_url, target_url)
 );
+
+-- Link-building opportunities proposed by the Off-Page specialist or the team. Outreach always needs approval.
+create table if not exists public.seo_link_opportunities (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.seo_organizations(id) on delete cascade,
+  website_id uuid not null references public.seo_websites(id) on delete cascade,
+  kind text not null check (kind in ('industry_site', 'broken_link', 'digital_pr', 'directory', 'unlinked_mention', 'resource_page', 'link_reclaim', 'competitor_intersect', 'other')),
+  title text not null check (char_length(title) between 1 and 300),
+  target text,
+  why text,
+  approach text,
+  priority text not null default 'medium' check (priority in ('critical', 'high', 'medium', 'low')),
+  source text not null default 'ai' check (source in ('ai', 'data', 'manual')),
+  status text not null default 'new' check (status in ('new', 'outreach_requested', 'won', 'dismissed')),
+  approval_id uuid, -- the seo_approvals row created for outreach
+  created_at timestamptz not null default now()
+);
+create index if not exists seo_link_opps_site_idx on public.seo_link_opportunities(website_id);
 
 /* ------------------------------------------------------------------ */
 /* Google data snapshots                                              */
@@ -402,7 +426,7 @@ create index if not exists seo_runs_site_idx on public.seo_automation_runs(websi
 create or replace function public.seo_is_high_risk(change_type text)
 returns boolean language sql immutable as $$
   select change_type in ('url_structure', 'delete_page', 'robots_txt', 'canonical', 'publish_content',
-                         'redirect', 'security_config', 'auth_settings');
+                         'redirect', 'security_config', 'auth_settings', 'outreach');
 $$;
 
 create table if not exists public.seo_approvals (
@@ -581,7 +605,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['seo_websites', 'seo_website_settings', 'seo_website_access', 'seo_members', 'seo_keywords',
-                           'seo_competitors', 'seo_content', 'seo_backlinks', 'seo_approvals', 'seo_integrations',
+                           'seo_competitors', 'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_approvals', 'seo_integrations',
                            'seo_reports', 'seo_security_alerts']
   loop
     execute format('drop trigger if exists %I on public.%I', t || '_log', t);
@@ -659,7 +683,7 @@ declare t text;
 begin
   foreach t in array array['seo_website_settings', 'seo_website_access', 'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages',
                            'seo_issues', 'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors',
-                           'seo_content', 'seo_backlinks', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
+                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_chat_messages']
   loop
@@ -812,7 +836,7 @@ begin
   foreach t in array array['seo_organizations', 'seo_members', 'seo_websites', 'seo_website_access', 'seo_website_settings',
                            'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages', 'seo_issues',
                            'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors',
-                           'seo_content', 'seo_backlinks', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
+                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_notifications', 'seo_chat_messages', 'seo_activity_log']
   loop
@@ -859,7 +883,7 @@ declare t text;
 begin
   foreach t in array array['seo_integrations', 'seo_audits', 'seo_pages', 'seo_issues', 'seo_performance_snapshots',
                            'seo_keyword_rankings', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_automation_runs',
-                           'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_backlinks']
+                           'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities']
   loop
     execute format('create policy "view %s" on public.%I for select to authenticated using (public.seo_can(website_id, ''view''))', t, t);
   end loop;
@@ -872,7 +896,7 @@ create policy "analyst updates issue status" on public.seo_issues for update to 
 do $$
 declare t text;
 begin
-  foreach t in array array['seo_keywords', 'seo_competitors', 'seo_backlinks']
+  foreach t in array array['seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities']
   loop
     execute format('create policy "analyst insert %s" on public.%I for insert to authenticated with check (public.seo_can(website_id, ''analyst''))', t, t);
     execute format('create policy "analyst update %s" on public.%I for update to authenticated using (public.seo_can(website_id, ''analyst'')) with check (public.seo_can(website_id, ''analyst''))', t, t);
