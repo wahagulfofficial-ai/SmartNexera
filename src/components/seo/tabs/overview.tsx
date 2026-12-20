@@ -4,6 +4,7 @@ import { fmtDateTime, fmtNum, fmtPct } from "@/lib/seo/context";
 import type { Strategy } from "@/lib/seo/ai";
 import { verifyOwnership } from "@/app/seo/actions";
 import { RunButton } from "../run-button";
+import { ScoreRules } from "../score-rules";
 import { Card, HealthBadge, PriorityBadge, SectionTitle, Stat, SubmitButton, Empty } from "../ui";
 
 export async function OverviewTab({ ctx }: TabProps) {
@@ -73,6 +74,8 @@ export async function OverviewTab({ ctx }: TabProps) {
         <Stat label="Avg. position" value={gsc.data ? fmtNum(t.position, 1) : "N/C"} />
         <Stat label="Organic sessions" value={ga.data ? fmtNum(g.sessions) : "N/C"} hint={ga.data ? `Conversions: ${fmtNum(g.keyEvents)}` : "GA4 not connected"} />
       </div>
+
+      <ScoreRules />
 
       <div className="grid gap-6 xl:grid-cols-2">
         <div>

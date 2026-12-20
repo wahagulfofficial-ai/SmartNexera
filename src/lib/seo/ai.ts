@@ -7,6 +7,7 @@ import { extractPage } from "./html";
 import { isAllowed, parseRobots } from "./robots";
 import { observe } from "./competitors";
 import { BOT_TOKEN } from "./net";
+import { gscChanges, movers, type Row as GscRow, type Totals as GscTotals } from "./monitoring";
 
 export const SEO_MODEL = process.env.SEO_AI_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
 export const isAiConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
@@ -31,6 +32,32 @@ export async function websiteContext(supabase: SupabaseClient, websiteId: string
     supabase.from("seo_approvals").select("title, change_type, status, created_at").eq("website_id", websiteId).order("created_at", { ascending: false }).limit(15),
     supabase.from("seo_content").select("title, content_type, target_keyword, status").eq("website_id", websiteId).order("updated_at", { ascending: false }).limit(20),
   ]);
+  const weekAgo = new Date(Date.now() - 6 * 86_400_000).toISOString();
+  const [prevGsc, secAudit, providers, strategy, reports, locations] = await Promise.all([
+    gsc.data ? supabase.from("seo_gsc_snapshots").select("start_date, end_date, totals, by_query, by_page").eq("website_id", websiteId).lte("fetched_at", weekAgo).order("fetched_at", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
+    supabase.from("seo_security_audits").select("score, finished_at").eq("website_id", websiteId).eq("status", "completed").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("seo_provider_snapshots").select("provider, kind, target, data, fetched_at").eq("website_id", websiteId).order("fetched_at", { ascending: false }).limit(40),
+    supabase.from("seo_strategies").select("plan, created_at").eq("website_id", websiteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("seo_reports").select("kind, period, period_start, period_end, generated_at").eq("website_id", websiteId).order("generated_at", { ascending: false }).limit(5),
+    supabase.from("seo_locations").select("name, city, country, service_areas").eq("website_id", websiteId).limit(20),
+  ]);
+  // Trend: latest vs a snapshot at least a week older (both from this website's Search Console).
+  let search_console_trend: unknown = "needs two Search Console snapshots at least a week apart";
+  if (gsc.data && prevGsc.data) {
+    const cur = gsc.data as unknown as { totals: GscTotals; by_page: GscRow[]; by_query: GscRow[] };
+    const prev = prevGsc.data as unknown as { totals: GscTotals; by_page: GscRow[]; by_query: GscRow[]; start_date: string; end_date: string };
+    search_console_trend = {
+      compared_with: `${prev.start_date}..${prev.end_date}`,
+      change_pct: gscChanges({ totals: prev.totals, by_page: prev.by_page ?? [] }, { totals: cur.totals, by_page: cur.by_page ?? [] }, 0).totals,
+      query_movers: movers(prev.by_query ?? [], cur.by_query ?? [], "query", { limit: 10 }),
+      page_movers: movers(prev.by_page ?? [], cur.by_page ?? [], "page", { limit: 10 }),
+    };
+  }
+  // One latest snapshot per provider/kind/target, data trimmed.
+  const seen = new Set<string>();
+  const provider_data = (providers.data ?? []).filter((r) => { const k = `${r.provider}:${r.kind}:${r.target ?? ""}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((r) => ({ ...r, data: JSON.stringify(r.data).slice(0, 4000), note: r.kind === "domain_metrics" ? "third-party estimate" : undefined }));
+  const plan = strategy.data?.plan as { summary?: string; months?: unknown[] } | undefined;
   let issues: unknown[] = [];
   if (audit.data) {
     const { data } = await supabase.from("seo_issues").select("agent, title, priority, affected_count, affected_urls, evidence, recommendation, status").eq("audit_id", audit.data.id).order("priority").limit(60);
@@ -44,9 +71,10 @@ export async function websiteContext(supabase: SupabaseClient, websiteId: string
       search_console: gsc.data ? `${gsc.data.start_date} to ${gsc.data.end_date} (fetched ${gsc.data.fetched_at})` : "NOT CONNECTED",
       analytics: ga.data ? `${ga.data.start_date} to ${ga.data.end_date} (fetched ${ga.data.fetched_at})` : "NOT CONNECTED",
       pagespeed: perf.data?.length ? `fetched ${perf.data[0].fetched_at}` : "not run yet",
-      backlinks: backlinks.data?.length ? `${backlinks.data.length} links entered or imported by the team (no backlink provider connected)` : "no backlink data (no provider connected)",
+      backlinks: `${backlinks.data?.length ?? 0} links entered, imported or verified by the team; ${provider_data.some((p) => p.kind === "domain_metrics") ? "provider domain metrics in provider_data (estimates)" : "no backlink provider connected"}`,
       keyword_volume_and_difficulty: "not available unless a keyword row shows metrics_source",
-      security: alerts.error ? "not visible for your role" : "see open_security_alerts",
+      security: alerts.error ? "not visible for your role" : secAudit.data ? `security audit ${secAudit.data.finished_at}, score ${secAudit.data.score}/100 (SmartNexera rule, not Google); see open_security_alerts` : "no security audit yet; see open_security_alerts",
+      search_console_trend: typeof search_console_trend === "string" ? search_console_trend : "available",
     },
     seo_audit: audit.data ? { score: audit.data.score, score_note: "SmartNexera checklist score, not a Google score", breakdown: audit.data.score_breakdown, pages_crawled: audit.data.pages_crawled, summary: audit.data.summary, issues } : null,
     keywords: keywords.data ?? [],
@@ -58,6 +86,12 @@ export async function websiteContext(supabase: SupabaseClient, websiteId: string
     pagespeed: perf.data ?? [],
     recent_approvals: approvals.data ?? [],
     content: content.data ?? [],
+    search_console_trend,
+    security_audit: secAudit.data ?? null,
+    provider_data,
+    locations: locations.data ?? [],
+    current_strategy: plan ? { created_at: strategy.data!.created_at, summary: plan.summary, months: plan.months } : null,
+    recent_reports: reports.data ?? [],
   };
 }
 
@@ -69,7 +103,17 @@ ${specialistBrief()}
 
 ${DECISION_RULES}
 
-Today is ${today}. Reply in the language the user writes in (English, Arabic, Urdu, Hindi or any other). Be concise and practical: lead with the answer, then prioritized actions with their evidence. Use short headings and bullet lists. When data is NOT CONNECTED, say so and explain how to connect it in Settings > Integrations, then give what you can from the data that exists.`;
+Today is ${today}. Reply in the language the user writes in (English, Arabic, Urdu, Hindi or any other); keep URLs, keywords and metric names as they are.
+
+Website isolation: answer only from <website_data>, which belongs to the website the user selected. Never use, recall or guess information about any other website, including earlier chats or general knowledge of "similar sites". The only exception is a <comparison_website_data> block the user explicitly requested; keep it labeled and separate.
+
+Common requests and how to answer them from the data:
+- "Why is my website not ranking?": check indexing and technical blockers first (noindex, robots, sitemap, 5xx), then content relevance to the target keywords, Search Console positions, competitors and authority signals. Rankings are never guaranteed.
+- "Why is traffic decreasing?": use search_console_trend (query and page movers) and analytics; separate measured facts from possible causes.
+- "Find my competitors": you cannot browse the web here. Propose candidates from the saved competitors, Search Console queries, keywords and the business description, label them as candidates to verify, and add one with add_competitor only after the user agrees.
+- "Compare two websites": if no <comparison_website_data> is present, ask the user to pick the second website in the "Compare with" menu, or compare with a saved competitor.
+- "Prepare a monthly SEO report": summarize the month, and call generate_report when the user wants the downloadable report.
+- "What should I do today?": give at most 3-5 actions ranked by impact, each with its evidence. Be concise and practical: lead with the answer, then prioritized actions with their evidence. Use short headings and bullet lists. When data is NOT CONNECTED, say so and explain how to connect it in Settings > Integrations, then give what you can from the data that exists.`;
 }
 
 /* --------------------------- Structured calls --------------------------- */

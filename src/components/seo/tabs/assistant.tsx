@@ -4,12 +4,13 @@ import { ApprovalList, ChangeHistory, loadPeople, type ApprovalRow } from "../ap
 import Link from "next/link";
 
 export async function AssistantTab({ ctx }: TabProps) {
-  const { supabase, site, user } = ctx;
+  const { supabase, site, user, sites } = ctx;
+  const otherSites = sites.filter((s) => s.id !== site.id).map((s) => ({ id: s.id, name: s.name }));
   const { data } = await supabase.from("seo_chat_messages").select("role, content").eq("website_id", site.id).eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
   return (
     <>
-      <p className="mb-3 text-sm text-slate-400">Your conversation is private to you and uses only {site.name}&apos;s data. The assistant can draft content and send proposed changes to Approvals; it never changes the website itself.</p>
-      <SeoChat websiteId={site.id} websiteName={site.name} initial={(data ?? []).reverse() as { role: "user" | "assistant"; content: string }[]} />
+      <p className="mb-3 text-sm text-slate-400">Your conversation is private to you and uses only {site.name}&apos;s data; another website is read only when you pick it under &ldquo;Compare with&rdquo;. Ask in any language. The assistant can draft content, add competitors you agree with, generate reports and send proposed changes to Approvals; it never changes the website itself.</p>
+      <SeoChat websiteId={site.id} websiteName={site.name} initial={(data ?? []).reverse() as { role: "user" | "assistant"; content: string }[]} otherSites={otherSites} />
     </>
   );
 }

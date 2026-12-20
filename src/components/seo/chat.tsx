@@ -2,23 +2,10 @@
 
 import { useRef, useState } from "react";
 import { Loader2, Send } from "lucide-react";
+import { CHAT_LANGUAGES, CHAT_STARTERS } from "@/lib/seo/chat-language";
 
 type Msg = { role: "user" | "assistant"; content: string; actions?: string[] };
 
-const STARTERS = [
-  "What should I do today to improve Google visibility?",
-  "Why is my website not ranking on Google?",
-  "Which keywords should I target?",
-  "Why is organic traffic decreasing?",
-  "Which pages need improvement?",
-  "Find technical errors.",
-  "Create this month's SEO strategy.",
-  "Improve my homepage SEO.",
-  "Create a blog article.",
-  "Analyze my backlinks.",
-  "Check website security.",
-  "Prepare a monthly SEO report summary.",
-];
 
 /** Renders **bold**, headings and bullets from the assistant's Markdown, safely as text. */
 function Markdownish({ text }: { text: string }) {
@@ -34,8 +21,12 @@ function Markdownish({ text }: { text: string }) {
   );
 }
 
-export function SeoChat({ websiteId, websiteName, initial }: { websiteId: string; websiteName: string; initial: Msg[] }) {
+export function SeoChat({ websiteId, websiteName, initial, otherSites = [] }: { websiteId: string; websiteName: string; initial: Msg[]; otherSites?: { id: string; name: string }[] }) {
   const [messages, setMessages] = useState<Msg[]>(initial);
+  const [language, setLanguage] = useState("auto");
+  const [compareId, setCompareId] = useState("");
+  const starters = CHAT_STARTERS[(language in CHAT_STARTERS ? language : "en") as keyof typeof CHAT_STARTERS];
+  const rtl = CHAT_LANGUAGES[language]?.rtl;
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +40,7 @@ export function SeoChat({ websiteId, websiteName, initial }: { websiteId: string
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/seo/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ websiteId, message }) });
+      const res = await fetch("/api/seo/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ websiteId, message, language, ...(compareId ? { compareWebsiteId: compareId } : {}) }) });
       const j = (await res.json().catch(() => ({}))) as { reply?: string; actions?: string[]; error?: string };
       if (!res.ok || !j.reply) setError(j.error ?? "No answer this time.");
       else setMessages((m) => [...m, { role: "assistant", content: j.reply!, actions: j.actions }]);
@@ -63,12 +54,28 @@ export function SeoChat({ websiteId, websiteName, initial }: { websiteId: string
 
   return (
     <div className="flex min-h-[60vh] flex-col rounded-2xl border border-white/10 bg-white/[0.02]">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-2 text-xs text-slate-400">
+        <label className="flex items-center gap-2">Reply language
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded border border-white/10 bg-navy px-2 py-1 text-slate-200">
+            {Object.entries(CHAT_LANGUAGES).map(([k, l]) => <option key={k} value={k}>{l.label}</option>)}
+          </select>
+        </label>
+        {otherSites.length > 0 && (
+          <label className="flex items-center gap-2">Compare with
+            <select value={compareId} onChange={(e) => setCompareId(e.target.value)} className="rounded border border-white/10 bg-navy px-2 py-1 text-slate-200">
+              <option value="">No comparison (this website only)</option>
+              {otherSites.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </label>
+        )}
+        {compareId && <span className="text-amber-200">Your next questions also read {otherSites.find((o) => o.id === compareId)?.name}&apos;s data, labeled separately, for the comparison only.</span>}
+      </div>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {messages.length === 0 && (
           <div>
             <p className="mb-3 text-sm text-slate-400">Ask the AI SEO Manager about <strong className="text-white">{websiteName}</strong>. It only uses this website&apos;s data, in any language.</p>
-            <div className="flex flex-wrap gap-2">
-              {STARTERS.map((s) => (
+            <div className="flex flex-wrap gap-2" dir={rtl ? "rtl" : "auto"}>
+              {starters.map((s) => (
                 <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:border-cyan/50 hover:text-white">{s}</button>
               ))}
             </div>
