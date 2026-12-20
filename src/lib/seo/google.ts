@@ -1,0 +1,259 @@
+import "server-only";
+import { decryptSecret, encryptSecret } from "./crypto";
+import { getServiceClient } from "@/lib/supabase/admin";
+
+/**
+ * Official Google APIs: Search Console (webmasters v3), Analytics Data API
+ * (GA4) and Analytics Admin API (to list properties). OAuth 2.0 with
+ * read-only scopes; one connection per website, tokens encrypted at rest.
+ */
+export const GOOGLE_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/webmasters.readonly",
+  "https://www.googleapis.com/auth/analytics.readonly",
+];
+
+export const isGoogleConfigured = () => Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET);
+
+export function googleRedirectUri(origin: string) {
+  return `${(process.env.GOOGLE_OAUTH_REDIRECT_BASE || origin).replace(/\/$/, "")}/api/seo/google/callback`;
+}
+
+export function googleAuthUrl(origin: string, state: string) {
+  const qs = new URLSearchParams({
+    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID ?? "",
+    redirect_uri: googleRedirectUri(origin),
+    response_type: "code",
+    scope: GOOGLE_SCOPES.join(" "),
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "true",
+    state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${qs}`;
+}
+
+type TokenSet = { refresh_token: string; access_token: string; expires_at: number; scope: string; email: string | null };
+
+export async function exchangeCode(origin: string, code: string): Promise<TokenSet> {
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: process.env.GOOGLE_OAUTH_CLIENT_ID ?? "",
+      client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? "",
+      redirect_uri: googleRedirectUri(origin),
+      grant_type: "authorization_code",
+    }),
+    cache: "no-store",
+  });
+  const j = (await res.json()) as Record<string, unknown>;
+  if (!res.ok || typeof j.refresh_token !== "string") throw new Error(`google_token_${String(j.error ?? res.status)}`);
+  let email: string | null = null;
+  if (typeof j.id_token === "string") {
+    try {
+      email = JSON.parse(Buffer.from(j.id_token.split(".")[1], "base64url").toString()).email ?? null;
+    } catch {
+      email = null;
+    }
+  }
+  return { refresh_token: j.refresh_token, access_token: String(j.access_token), expires_at: Date.now() + Number(j.expires_in ?? 3600) * 1000, scope: String(j.scope ?? ""), email };
+}
+
+export async function saveGoogleTokens(websiteId: string, orgId: string, tokens: TokenSet) {
+  const db = getServiceClient();
+  if (!db) throw new Error("not_configured");
+  const { error } = await db.from("seo_credentials").upsert(
+    { website_id: websiteId, org_id: orgId, provider: "google", ciphertext: encryptSecret(JSON.stringify(tokens)), scopes: tokens.scope, updated_at: new Date().toISOString() },
+    { onConflict: "website_id,provider" },
+  );
+  if (error) throw error;
+}
+
+/** A fresh access token for this website's Google connection (service role only). */
+export async function googleAccessToken(websiteId: string): Promise<string> {
+  const db = getServiceClient();
+  if (!db) throw new Error("not_configured");
+  const { data } = await db.from("seo_credentials").select("ciphertext, org_id").eq("website_id", websiteId).eq("provider", "google").maybeSingle();
+  if (!data) throw new Error("google_not_connected");
+  const tokens = JSON.parse(decryptSecret(data.ciphertext)) as TokenSet;
+  if (tokens.expires_at > Date.now() + 60_000) return tokens.access_token;
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: process.env.GOOGLE_OAUTH_CLIENT_ID ?? "",
+      client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? "",
+      refresh_token: tokens.refresh_token,
+      grant_type: "refresh_token",
+    }),
+    cache: "no-store",
+  });
+  const j = (await res.json()) as Record<string, unknown>;
+  if (!res.ok) throw new Error(`google_refresh_${String(j.error ?? res.status)}`);
+  const next = { ...tokens, access_token: String(j.access_token), expires_at: Date.now() + Number(j.expires_in ?? 3600) * 1000 };
+  await saveGoogleTokens(websiteId, data.org_id, next);
+  return next.access_token;
+}
+
+export async function revokeGoogle(websiteId: string) {
+  const db = getServiceClient();
+  if (!db) return;
+  const { data } = await db.from("seo_credentials").select("ciphertext").eq("website_id", websiteId).eq("provider", "google").maybeSingle();
+  if (data) {
+    try {
+      const t = JSON.parse(decryptSecret(data.ciphertext)) as TokenSet;
+      await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t.refresh_token)}`, { method: "POST" });
+    } catch {
+      // Revocation is best effort; the stored token is deleted either way.
+    }
+  }
+  await db.from("seo_credentials").delete().eq("website_id", websiteId).eq("provider", "google");
+}
+
+async function gget<T>(token: string, url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { ...init, headers: { ...(init?.headers ?? {}), authorization: `Bearer ${token}`, "content-type": "application/json" }, cache: "no-store", signal: AbortSignal.timeout(60_000) });
+  const j = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; status?: string } };
+  if (!res.ok) throw new Error(`Google API ${res.status}: ${j.error?.message ?? j.error?.status ?? "error"}`);
+  return j;
+}
+
+/* --------------------------- Search Console --------------------------- */
+
+export type GscSite = { siteUrl: string; permissionLevel: string };
+
+export async function listGscSites(token: string): Promise<GscSite[]> {
+  const j = await gget<{ siteEntry?: GscSite[] }>(token, "https://www.googleapis.com/webmasters/v3/sites");
+  return j.siteEntry ?? [];
+}
+
+/** Finds the Search Console property that covers a website URL (URL-prefix or Domain property). */
+export function matchGscProperty(sites: GscSite[], websiteUrl: string): GscSite | null {
+  const u = new URL(websiteUrl);
+  const host = u.hostname.replace(/^www\./, "");
+  const usable = sites.filter((s) => s.permissionLevel !== "siteUnverifiedUser");
+  return (
+    usable.find((s) => s.siteUrl.replace(/\/$/, "") === `${u.origin}`) ??
+    usable.find((s) => s.siteUrl === `sc-domain:${host}`) ??
+    usable.find((s) => s.siteUrl.startsWith("http") && new URL(s.siteUrl).hostname.replace(/^www\./, "") === host) ??
+    null
+  );
+}
+
+export type GscRow = { keys: string[]; clicks: number; impressions: number; ctr: number; position: number };
+
+export async function gscQuery(token: string, property: string, body: Record<string, unknown>): Promise<GscRow[]> {
+  const j = await gget<{ rows?: GscRow[] }>(token, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/searchAnalytics/query`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return j.rows ?? [];
+}
+
+export const fmtDate = (d: Date) => d.toISOString().slice(0, 10);
+
+export function totalsFromRows(rows: GscRow[]) {
+  const clicks = rows.reduce((n, r) => n + r.clicks, 0);
+  const impressions = rows.reduce((n, r) => n + r.impressions, 0);
+  const position = impressions ? rows.reduce((n, r) => n + r.position * r.impressions, 0) / impressions : null;
+  return { clicks, impressions, ctr: impressions ? clicks / impressions : null, position: position === null ? null : Math.round(position * 10) / 10 };
+}
+
+/** Last 28 days of final data (Search Console data lags 2-3 days). */
+export async function fetchGscSnapshot(token: string, property: string, days = 28) {
+  const end = new Date(Date.now() - 3 * 86_400_000);
+  const start = new Date(end.getTime() - (days - 1) * 86_400_000);
+  const base = { startDate: fmtDate(start), endDate: fmtDate(end), dataState: "final" };
+  const [byDate, byQuery, byPage, byCountry, byDevice, byAppearance, byQueryPage] = await Promise.all([
+    gscQuery(token, property, { ...base, dimensions: ["date"], rowLimit: 100 }),
+    gscQuery(token, property, { ...base, dimensions: ["query"], rowLimit: 500 }),
+    gscQuery(token, property, { ...base, dimensions: ["page"], rowLimit: 250 }),
+    gscQuery(token, property, { ...base, dimensions: ["country"], rowLimit: 50 }),
+    gscQuery(token, property, { ...base, dimensions: ["device"], rowLimit: 10 }),
+    gscQuery(token, property, { ...base, dimensions: ["searchAppearance"], rowLimit: 20 }).catch(() => []),
+    gscQuery(token, property, { ...base, dimensions: ["query", "page"], rowLimit: 1000 }),
+  ]);
+  return { start_date: base.startDate, end_date: base.endDate, totals: totalsFromRows(byDate), by_date: byDate, by_query: byQuery, by_page: byPage, by_country: byCountry, by_device: byDevice, by_appearance: byAppearance, by_query_page: byQueryPage };
+}
+
+/* ------------------------------ GA4 ------------------------------ */
+
+export type Ga4Property = { property: string; displayName: string; account: string };
+
+export async function listGa4Properties(token: string): Promise<Ga4Property[]> {
+  const j = await gget<{ accountSummaries?: { displayName: string; propertySummaries?: { property: string; displayName: string }[] }[] }>(
+    token,
+    "https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200",
+  );
+  return (j.accountSummaries ?? []).flatMap((a) => (a.propertySummaries ?? []).map((p) => ({ property: p.property, displayName: p.displayName, account: a.displayName })));
+}
+
+type Ga4Report = { dimensionHeaders?: { name: string }[]; metricHeaders?: { name: string }[]; rows?: { dimensionValues: { value: string }[]; metricValues: { value: string }[] }[] };
+
+export function flattenGa4(r: Ga4Report) {
+  const dims = (r.dimensionHeaders ?? []).map((d) => d.name);
+  const mets = (r.metricHeaders ?? []).map((m) => m.name);
+  return (r.rows ?? []).map((row) => {
+    const o: Record<string, string | number> = {};
+    dims.forEach((d, i) => (o[d] = row.dimensionValues[i]?.value ?? ""));
+    mets.forEach((m, i) => (o[m] = Number(row.metricValues[i]?.value ?? 0)));
+    return o;
+  });
+}
+
+const GA_METRICS = ["sessions", "totalUsers", "engagedSessions", "engagementRate", "keyEvents", "totalRevenue"].map((name) => ({ name }));
+const ORGANIC = { filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { value: "Organic Search" } } };
+
+export async function fetchGaSnapshot(token: string, property: string, days = 28) {
+  const end = new Date(Date.now() - 86_400_000);
+  const start = new Date(end.getTime() - (days - 1) * 86_400_000);
+  const dateRanges = [{ startDate: fmtDate(start), endDate: fmtDate(end) }];
+  const run = (body: Record<string, unknown>) => gget<Ga4Report>(token, `https://analyticsdata.googleapis.com/v1beta/${property}:runReport`, { method: "POST", body: JSON.stringify({ dateRanges, ...body }) });
+  const [totals, landing, channel, byDate] = await Promise.all([
+    run({ metrics: GA_METRICS, dimensionFilter: ORGANIC }),
+    run({ dimensions: [{ name: "landingPage" }], metrics: GA_METRICS, dimensionFilter: ORGANIC, limit: 100, orderBys: [{ metric: { metricName: "sessions" }, desc: true }] }),
+    run({ dimensions: [{ name: "sessionDefaultChannelGroup" }], metrics: GA_METRICS, limit: 20 }),
+    run({ dimensions: [{ name: "date" }], metrics: GA_METRICS, dimensionFilter: ORGANIC, limit: 100, orderBys: [{ dimension: { dimensionName: "date" } }] }),
+  ]);
+  return {
+    start_date: dateRanges[0].startDate,
+    end_date: dateRanges[0].endDate,
+    totals: flattenGa4(totals)[0] ?? {},
+    by_landing_page: flattenGa4(landing),
+    by_channel: flattenGa4(channel),
+    by_date: flattenGa4(byDate),
+  };
+}
+
+/**
+ * Significant drop check: compares the last 7 days with the 7 days before
+ * (needs 14 daily rows). Returns the drop percentage when it exceeds the threshold.
+ */
+export function detectDrop(daily: { value: number }[], thresholdPct: number): { drop: number; recent: number; previous: number } | null {
+  if (daily.length < 14) return null;
+  const last = daily.slice(-14);
+  const previous = last.slice(0, 7).reduce((n, d) => n + d.value, 0);
+  const recent = last.slice(7).reduce((n, d) => n + d.value, 0);
+  if (previous < 20) return null; // too little traffic to call it a trend
+  const drop = Math.round(((previous - recent) / previous) * 100);
+  return drop >= thresholdPct ? { drop, recent, previous } : null;
+}
+
+/**
+ * Keyword cannibalization from Search Console query x page data: a query where
+ * two or more of our pages each get at least `minShare` of its impressions.
+ */
+export function findCannibalization(rows: GscRow[], minShare = 0.15, minImpressions = 20) {
+  const byQuery = new Map<string, GscRow[]>();
+  for (const r of rows) byQuery.set(r.keys[0], [...(byQuery.get(r.keys[0]) ?? []), r]);
+  const out: { query: string; impressions: number; pages: { page: string; impressions: number; position: number; clicks: number }[] }[] = [];
+  for (const [query, list] of byQuery) {
+    const total = list.reduce((n, r) => n + r.impressions, 0);
+    if (total < minImpressions) continue;
+    const strong = list.filter((r) => r.impressions / total >= minShare);
+    if (strong.length >= 2) out.push({ query, impressions: total, pages: strong.map((r) => ({ page: r.keys[1], impressions: r.impressions, position: Math.round(r.position * 10) / 10, clicks: r.clicks })).sort((a, b) => b.impressions - a.impressions) });
+  }
+  return out.sort((a, b) => b.impressions - a.impressions);
+}

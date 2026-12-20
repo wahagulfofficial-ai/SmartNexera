@@ -19,6 +19,7 @@ Production website for SmartNexera: websites, AI chatbots, AI digital employees,
 The site works before Supabase is connected: public pages fall back to the built-in default content in `src/lib/data/`.
 
 - **AI Personal Assistant SaaS:** companies sign up at `/[locale]/ai-assistant`, create a workspace with a 30-day trial, invite employees and give each one a private role-aware AI assistant at `/app`. Platform owner area at `/admin/workspaces`. See [docs/AI_ASSISTANT_SAAS.md](docs/AI_ASSISTANT_SAAS.md).
+- **AI SEO Manager (`/seo`):** multi-website SEO and passive security platform. Organizations add websites, each fully isolated (data, credentials, roles). Polite crawler that respects robots.txt, technical/on-page/content/local/international audits, passive security checks, PageSpeed, Google Search Console and GA4 over OAuth (tokens encrypted per website), an AI SEO Manager chat with 9 specialists, approvals for every high-risk change, daily/weekly/monthly automation via Vercel Cron, PDF and Excel reports, 6 roles. Missing integrations show **NOT CONNECTED**; nothing is invented. See [docs/SEO_MANAGER.md](docs/SEO_MANAGER.md).
 
 ## Project structure
 
