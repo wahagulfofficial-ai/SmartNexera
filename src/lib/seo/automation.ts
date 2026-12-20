@@ -1,6 +1,6 @@
 import "server-only";
 import { getServiceClient } from "@/lib/supabase/admin";
-import { checkAvailability, checkBacklinks, notify, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle, syncProviders, syncRepoSecurity } from "./jobs";
+import { checkAvailability, checkBacklinks, notify, recoverInterruptedJobs, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle, syncProviders, syncRepoSecurity } from "./jobs";
 import { buildSecurityReport, buildSeoReport, type ReportPeriod } from "./report";
 import { fetchUrl } from "./net";
 import { extractPage } from "./html";
@@ -355,6 +355,7 @@ export async function runAutomation(now = new Date(), budgetMs = 270_000) {
   if (!db) throw new Error("not_configured");
   const start = Date.now();
   const today = now.toISOString().slice(0, 10);
+  await recoverInterruptedJobs(now).catch(() => null);
   const { data: sites } = await db.from("seo_websites").select("id, seo_website_settings!inner(monitoring_approved_at), seo_organizations!inner(status)").eq("status", "active").eq("seo_organizations.status", "active").not("seo_website_settings.monitoring_approved_at", "is", null);
   const { data: ran } = await db.from("seo_automation_runs").select("website_id, started_at").gte("started_at", `${today}T00:00:00Z`).neq("schedule", "manual");
   const done = new Set((ran ?? []).map((r) => r.website_id));

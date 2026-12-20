@@ -14,6 +14,7 @@ import { BOT_TOKEN, fetchUrl } from "./net";
 import { detectDrop, fetchGaSnapshot, fetchGbpPerformance, fetchGbpReviews, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate, inspectUrls, listGscSitemaps, pickInspectionUrls } from "./google";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { fetchRepoAlerts, repoFindings } from "./repo-security";
+import { INTERRUPTED_MESSAGE, interruptedCutoff } from "./recovery";
 import { domainOf, fetchBing, fetchDomainMetrics, parseScreamingFrog, toCompetitorMetrics, PROVIDERS, type KeyProvider } from "./providers";
 
 /**
@@ -41,6 +42,21 @@ function db() {
   const c = getServiceClient();
   if (!c) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured");
   return c;
+}
+
+/**
+ * Marks audits left "running" by an interrupted function as failed, so the UI
+ * shows the real state and the next run is not blocked. Optional website filter.
+ */
+export async function recoverInterruptedJobs(now = new Date(), websiteId?: string) {
+  const client = db();
+  const cutoff = interruptedCutoff(now);
+  const patch = { status: "failed", finished_at: now.toISOString(), error: INTERRUPTED_MESSAGE };
+  for (const table of ["seo_audits", "seo_security_audits"] as const) {
+    let q = client.from(table).update(patch).eq("status", "running").lt("started_at", cutoff);
+    if (websiteId) q = q.eq("website_id", websiteId);
+    await q;
+  }
 }
 
 export async function loadWebsite(id: string): Promise<WebsiteRow> {
@@ -109,6 +125,7 @@ export async function markVerifiedBySearchConsole(id: string) {
 export async function runSeoAudit(id: string, trigger: "manual" | "onboarding" | "weekly" | "monthly", userId: string | null, deadlineMs = 200_000) {
   const w = await loadWebsite(id);
   requireVerified(w);
+  await recoverInterruptedJobs(new Date(), id);
   const client = db();
   const { data: settings } = await client.from("seo_website_settings").select("crawl_max_pages, crawl_delay_ms").eq("website_id", id).single();
   const { data: audit, error } = await client
@@ -205,6 +222,7 @@ export async function runSeoAudit(id: string, trigger: "manual" | "onboarding" |
 export async function runSecurityAudit(id: string, trigger: string, quick = false) {
   const w = await loadWebsite(id);
   requireVerified(w);
+  await recoverInterruptedJobs(new Date(), id);
   const client = db();
   const { data: audit } = await client.from("seo_security_audits").insert({ org_id: w.org_id, website_id: id, trigger }).select("id").single();
   if (!audit) throw new Error("audit_insert_failed");

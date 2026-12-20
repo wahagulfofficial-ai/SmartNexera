@@ -342,5 +342,37 @@ select public.seo_admin_set_org_status(pg_temp.id('orgB'), 'active');
 select pg_temp.as_user('52000000-0000-0000-0000-00000000000a');
 do $$ begin assert public.seo_org_role(pg_temp.id('orgB')) = 'owner', 'reactivated'; end $$;
 
+-- 10. SEO tasks ----------------------------------------------------------------
+-- Manager creates a task for A1 and assigns the editor; org B's owner cannot be assigned.
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000b');
+insert into public.seo_tasks (website_id, org_id, title, priority, assignee_id)
+  values (pg_temp.id('siteA1'), pg_temp.id('orgA'), 'Fix missing titles', 'high', '51000000-0000-0000-0000-00000000000c');
+do $$ begin
+  assert (select created_by from public.seo_tasks where title = 'Fix missing titles') = '51000000-0000-0000-0000-00000000000b', 'creator recorded';
+  begin
+    insert into public.seo_tasks (website_id, org_id, title, assignee_id) values (pg_temp.id('siteA1'), pg_temp.id('orgA'), 'x', '52000000-0000-0000-0000-00000000000a');
+    assert false, 'assignee outside the organization';
+  exception when others then assert sqlerrm like '%invalid_assignee%', sqlerrm; end;
+  begin
+    insert into public.seo_tasks (website_id, org_id, title) values (pg_temp.id('siteA2'), pg_temp.id('orgA'), 'not my site');
+    assert false, 'manager cannot add tasks to an unassigned website';
+  exception when insufficient_privilege then null; end;
+end $$;
+-- The assignee (content editor) can move the status but not rewrite the task.
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000c');
+update public.seo_tasks set status = 'done' where title = 'Fix missing titles';
+do $$ begin
+  assert (select completed_at from public.seo_tasks where title = 'Fix missing titles') is not null, 'completion recorded';
+  begin
+    update public.seo_tasks set title = 'changed' where title = 'Fix missing titles';
+    assert false, 'assignee cannot edit other fields';
+  exception when others then assert sqlerrm like '%forbidden%', sqlerrm; end;
+end $$;
+-- Client and other organization see no tasks.
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000d');
+do $$ begin assert (select count(*) from public.seo_tasks) = 0, 'client sees no tasks'; end $$;
+select pg_temp.as_user('52000000-0000-0000-0000-00000000000a');
+do $$ begin assert (select count(*) from public.seo_tasks) = 0, 'other organization sees no tasks'; end $$;
+
 select pg_temp.as_service();
 \echo 'seo.test.sql: all assertions passed'

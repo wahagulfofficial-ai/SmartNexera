@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { SeoRole } from "@/lib/seo/types";
 import { TAB_ACCESS, TAB_LABELS, type TabKey } from "@/lib/seo/tabs";
 
-const ORDER: TabKey[] = ["overview", "assistant", "audit", "keywords", "rankings", "search-console", "analytics", "technical", "content", "competitors", "backlinks", "local", "international", "security", "approvals", "automation", "reports", "settings"];
+const ORDER: TabKey[] = ["overview", "assistant", "audit", "keywords", "rankings", "search-console", "analytics", "technical", "content", "competitors", "backlinks", "local", "international", "security", "approvals", "tasks", "automation", "reports", "settings"];
 
 export function SiteTabs({ id, role }: { id: string; role: SeoRole }) {
   const path = usePathname();

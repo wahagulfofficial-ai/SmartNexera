@@ -14,6 +14,7 @@ import { SecurityTab } from "@/components/seo/tabs/security";
 import { AutomationTab, ReportsTab } from "@/components/seo/tabs/automation";
 import { SettingsTab } from "@/components/seo/tabs/settings";
 import { AssistantTab, SiteApprovalsTab } from "@/components/seo/tabs/assistant";
+import { TasksTab } from "@/components/seo/tabs/tasks";
 
 export const maxDuration = 60;
 
@@ -26,7 +27,7 @@ const TABS: Record<TabKey, (p: TabProps) => Promise<React.ReactNode>> = {
   overview: OverviewTab, audit: AuditTab, keywords: KeywordsTab, rankings: RankingsTab, "search-console": SearchConsoleTab,
   analytics: AnalyticsTab, technical: TechnicalTab, content: ContentTab, competitors: CompetitorsTab, backlinks: BacklinksTab,
   local: LocalTab, international: InternationalTab, security: SecurityTab, automation: AutomationTab, reports: ReportsTab,
-  settings: SettingsTab, assistant: AssistantTab, approvals: SiteApprovalsTab,
+  settings: SettingsTab, assistant: AssistantTab, approvals: SiteApprovalsTab, tasks: TasksTab,
 };
 
 export default async function TabPage({ params, searchParams }: PageProps<"/seo/w/[id]/[tab]">) {

@@ -315,6 +315,29 @@ create table if not exists public.seo_competitor_keywords (
   foreign key (competitor_id, website_id) references public.seo_competitors(id, website_id) on delete cascade,
   unique (competitor_id, keyword)
 );
+
+-- SEO tasks (spec §18 "Manage SEO tasks"): the team's work list per website,
+-- created by hand or from audit issues and the 90-day strategy.
+create table if not exists public.seo_tasks (
+  id bigint generated always as identity primary key,
+  org_id uuid not null references public.seo_organizations(id) on delete cascade,
+  website_id uuid not null references public.seo_websites(id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 300),
+  detail text check (char_length(detail) <= 4000),
+  priority text not null default 'medium' check (priority in ('critical', 'high', 'medium', 'low')),
+  status text not null default 'todo' check (status in ('todo', 'in_progress', 'done', 'cancelled')),
+  source text not null default 'manual' check (source in ('manual', 'issue', 'strategy', 'ai')),
+  issue_id bigint,
+  assignee_id uuid references auth.users(id) on delete set null,
+  due_date date,
+  created_by uuid references auth.users(id) on delete set null,
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (website_id, issue_id)
+);
+create index if not exists seo_tasks_site_idx on public.seo_tasks(website_id, status);
+create index if not exists seo_tasks_assignee_idx on public.seo_tasks(assignee_id) where assignee_id is not null;
 create index if not exists seo_competitor_keywords_site_idx on public.seo_competitor_keywords(website_id, competitor_id);
 
 create table if not exists public.seo_content (
@@ -737,7 +760,7 @@ declare t text;
 begin
   foreach t in array array['seo_websites', 'seo_website_settings', 'seo_website_access', 'seo_members', 'seo_keywords',
                            'seo_competitors', 'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_approvals', 'seo_integrations',
-                           'seo_reports', 'seo_security_alerts']
+                           'seo_reports', 'seo_security_alerts', 'seo_tasks']
   loop
     execute format('drop trigger if exists %I on public.%I', t || '_log', t);
     execute format('create trigger %I after insert or update or delete on public.%I for each row execute function public.seo_log_change()', t || '_log', t);
@@ -813,7 +836,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['seo_website_settings', 'seo_website_access', 'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages',
-                           'seo_issues', 'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors', 'seo_competitor_keywords',
+                           'seo_issues', 'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors', 'seo_competitor_keywords', 'seo_tasks',
                            'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_chat_messages']
@@ -850,6 +873,31 @@ begin
 end $$;
 revoke all on function public.seo_admin_set_org_status(uuid, text, text) from public;
 grant execute on function public.seo_admin_set_org_status(uuid, text, text) to authenticated;
+
+-- Tasks: assignees must belong to the organization; an assignee who is not an
+-- analyst may only move their own task's status; completion time is recorded.
+create or replace function public.seo_tasks_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.assignee_id is not null and not exists (
+    select 1 from public.seo_members m where m.org_id = new.org_id and m.user_id = new.assignee_id and m.status = 'active'
+  ) then raise exception 'invalid_assignee'; end if;
+  if tg_op = 'INSERT' then
+    if auth.uid() is not null then new.created_by := auth.uid(); end if;
+  else
+    if auth.uid() is not null and not coalesce(public.seo_can(old.website_id, 'analyst'), false) then
+      if (to_jsonb(new) - 'status' - 'updated_at' - 'completed_at') is distinct from (to_jsonb(old) - 'status' - 'updated_at' - 'completed_at') then
+        raise exception 'forbidden';
+      end if;
+    end if;
+    new.updated_at := now();
+  end if;
+  new.completed_at := case when new.status = 'done' then coalesce(case when tg_op = 'UPDATE' then old.completed_at end, now()) else null end;
+  return new;
+end $$;
+drop trigger if exists seo_tasks_validate on public.seo_tasks;
+create trigger seo_tasks_validate before insert or update on public.seo_tasks
+  for each row execute function public.seo_tasks_guard();
 
 -- Monitoring approval is always recorded with the person who gave it.
 create or replace function public.seo_settings_monitoring_guard()
@@ -1038,7 +1086,7 @@ declare t text;
 begin
   foreach t in array array['seo_organizations', 'seo_members', 'seo_websites', 'seo_website_access', 'seo_website_settings',
                            'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages', 'seo_issues',
-                           'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors', 'seo_competitor_keywords',
+                           'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors', 'seo_competitor_keywords', 'seo_tasks',
                            'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_notifications', 'seo_chat_messages', 'seo_activity_log']
@@ -1086,11 +1134,15 @@ declare t text;
 begin
   foreach t in array array['seo_integrations', 'seo_audits', 'seo_pages', 'seo_issues', 'seo_performance_snapshots',
                            'seo_keyword_rankings', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_automation_runs',
-                           'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_competitor_keywords', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
+                           'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_competitor_keywords', 'seo_tasks', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
   loop
     execute format('create policy "view %s" on public.%I for select to authenticated using (public.seo_can(website_id, ''view''))', t, t);
   end loop;
 end $$;
+
+create policy "assignee updates own task" on public.seo_tasks for update to authenticated
+  using (assignee_id = auth.uid() and public.seo_can(website_id, 'view'))
+  with check (assignee_id = auth.uid() and public.seo_can(website_id, 'view'));
 
 create policy "analyst updates issue status" on public.seo_issues for update to authenticated
   using (public.seo_can(website_id, 'analyst')) with check (public.seo_can(website_id, 'analyst'));
@@ -1099,7 +1151,7 @@ create policy "analyst updates issue status" on public.seo_issues for update to 
 do $$
 declare t text;
 begin
-  foreach t in array array['seo_keywords', 'seo_competitors', 'seo_competitor_keywords', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
+  foreach t in array array['seo_keywords', 'seo_competitors', 'seo_competitor_keywords', 'seo_tasks', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
   loop
     execute format('create policy "analyst insert %s" on public.%I for insert to authenticated with check (public.seo_can(website_id, ''analyst''))', t, t);
     execute format('create policy "analyst update %s" on public.%I for update to authenticated using (public.seo_can(website_id, ''analyst'')) with check (public.seo_can(website_id, ''analyst''))', t, t);

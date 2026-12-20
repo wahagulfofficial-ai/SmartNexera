@@ -20,6 +20,7 @@ import { suspiciousReason } from "@/lib/seo/backlinks";
 import { fetchUrl } from "@/lib/seo/net";
 import { detectFromHomepage } from "@/lib/seo/onboarding-detect";
 import { rateLimit } from "@/lib/rate-limit";
+import { isTaskStatus, normalizePriority, tasksFromIssues, tasksFromStrategy } from "@/lib/seo/tasks";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const list = (fd: FormData, k: string) => str(fd, k).split(/[\n,]/).map((s) => s.trim()).filter(Boolean).slice(0, 50);
@@ -27,7 +28,7 @@ const uuid = z.string().uuid();
 
 function code(err: { message?: string } | null | undefined) {
   const m = err?.message ?? "";
-  const known = ["forbidden", "no_account", "already_member", "cannot_change_self", "invalid_role", "not_pending", "not_approved", "not_applied", "needs_person", "duplicate key", "row-level security", "website_not_verified"];
+  const known = ["forbidden", "no_account", "already_member", "cannot_change_self", "invalid_role", "not_pending", "not_approved", "not_applied", "needs_person", "duplicate key", "row-level security", "website_not_verified", "invalid_assignee"];
   const hit = known.find((k) => m.includes(k));
   if (hit === "row-level security") return "You do not have permission for that.";
   if (hit === "duplicate key") return "That already exists.";
@@ -603,6 +604,109 @@ export async function sitemapApproval(fd: FormData) {
   }
   const { error } = await supabase.rpc("seo_mark_approval", { p_id: a.id, p_state: action === "submit" ? "applied" : "rolled_back", p_note: action === "submit" ? "Submitted to Google Search Console by the platform" : "Sitemap removed from Search Console", p_via: "search_console" });
   if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+/* -------------------------------- SEO tasks -------------------------------- */
+
+/** Members who can work on this website: owners, plus members given access to it. */
+async function siteAssignees(supabase: Awaited<ReturnType<typeof guard>>["supabase"], siteId: string) {
+  const { data: site } = await supabase.from("seo_websites").select("org_id").eq("id", siteId).single();
+  if (!site) return new Set<string>();
+  const [{ data: members }, { data: access }] = await Promise.all([
+    supabase.from("seo_members").select("id, user_id, role").eq("org_id", site.org_id).eq("status", "active"),
+    supabase.from("seo_website_access").select("member_id").eq("website_id", siteId),
+  ]);
+  const allowed = new Set((access ?? []).map((a) => a.member_id));
+  return new Set((members ?? []).filter((m) => m.role !== "client" && (m.role === "owner" || allowed.has(m.id))).map((m) => m.user_id as string));
+}
+
+const taskSchema = z.object({
+  title: z.string().min(1).max(300),
+  detail: z.string().max(4000).optional(),
+  priority: z.string(),
+  due: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
+  assignee: z.union([z.literal(""), z.string().uuid()]),
+});
+
+export async function createTask(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/tasks`;
+  const p = taskSchema.safeParse({ title: str(fd, "title"), detail: str(fd, "detail") || undefined, priority: str(fd, "priority"), due: str(fd, "due"), assignee: str(fd, "assignee") });
+  if (!p.success) back(path, { error: "Give the task a title (up to 300 characters) and a valid date." });
+  if (p.data.assignee && !(await siteAssignees(supabase, id)).has(p.data.assignee)) back(path, { error: "That person cannot work on this website." });
+  const { data: site } = await supabase.from("seo_websites").select("org_id").eq("id", id).single();
+  const { error } = await supabase.from("seo_tasks").insert({
+    website_id: id, org_id: site?.org_id, title: p.data.title, detail: p.data.detail ?? null, priority: normalizePriority(p.data.priority),
+    due_date: p.data.due || null, assignee_id: p.data.assignee || null, source: "manual",
+  });
+  if (error) back(path, { error: code(error) });
+  revalidatePath(path);
+  back(path, { saved: "1" });
+}
+
+export async function updateTask(fd: FormData) {
+  const id = str(fd, "website");
+  const path = `/seo/w/${id}/tasks`;
+  const { supabase } = await guard(id, "view");
+  const task = Number(str(fd, "task"));
+  const patch: Record<string, unknown> = {};
+  const status = str(fd, "status");
+  if (status) {
+    if (!isTaskStatus(status)) back(path, { error: "Unknown status." });
+    patch.status = status;
+  }
+  if (fd.has("assignee")) {
+    const a = str(fd, "assignee");
+    if (a && !(await siteAssignees(supabase, id)).has(a)) back(path, { error: "That person cannot work on this website." });
+    patch.assignee_id = a || null;
+  }
+  if (fd.has("due")) {
+    const d = str(fd, "due");
+    if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) back(path, { error: "Invalid date." });
+    patch.due_date = d || null;
+  }
+  if (!Object.keys(patch).length || !Number.isInteger(task)) back(path, {});
+  // RLS: analysts edit any task on the website; assignees only their own task's status.
+  const { data, error } = await supabase.from("seo_tasks").update(patch).eq("id", task).eq("website_id", id).select("id");
+  if (error) back(path, { error: code(error) });
+  if (!data?.length) back(path, { error: "You do not have permission for that." });
+  revalidatePath(path);
+  back(path, { saved: "1" });
+}
+
+export async function deleteTask(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  await supabase.from("seo_tasks").delete().eq("id", Number(str(fd, "task"))).eq("website_id", id);
+  back(`/seo/w/${id}/tasks`, { deleted: "1" });
+}
+
+/** Adds open critical/high issues from the latest audit, or one month of the strategy, to the task list. */
+export async function importTasks(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "analyst");
+  const path = `/seo/w/${id}/tasks`;
+  const from = str(fd, "from");
+  const { data: site } = await supabase.from("seo_websites").select("org_id").eq("id", id).single();
+  const { data: existing } = await supabase.from("seo_tasks").select("title, issue_id").eq("website_id", id).limit(5000);
+  let rows: ReturnType<typeof tasksFromIssues> = [];
+  if (from === "issues") {
+    const { data: audit } = await supabase.from("seo_audits").select("id").eq("website_id", id).eq("status", "completed").order("started_at", { ascending: false }).limit(1).maybeSingle();
+    if (!audit) back(path, { error: "Run an SEO audit first." });
+    const { data: issues } = await supabase.from("seo_issues").select("id, title, priority, affected_count, recommendation, evidence, status").eq("website_id", id).eq("audit_id", audit.id).limit(1000);
+    rows = tasksFromIssues(issues ?? [], new Set((existing ?? []).map((e) => e.issue_id).filter((x): x is number => x != null)));
+  } else if (from === "strategy") {
+    const month = Number(str(fd, "month"));
+    const { data: st } = await supabase.from("seo_strategies").select("plan").eq("website_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!st) back(path, { error: "Generate the 90-day strategy first (Overview tab)." });
+    rows = tasksFromStrategy(st.plan, month, new Set((existing ?? []).map((e) => e.title)));
+  } else back(path, {});
+  if (!rows.length) back(path, { error: "Nothing new to add: those items are already on the list." });
+  const { error } = await supabase.from("seo_tasks").insert(rows.map((r) => ({ ...r, website_id: id, org_id: site?.org_id })));
+  if (error) back(path, { error: code(error) });
+  revalidatePath(path);
   back(path, { saved: "1" });
 }
 
