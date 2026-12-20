@@ -10,7 +10,7 @@ It never promises rankings. It works from each website's real data and labels an
 
 | Area | Status | Where |
 | --- | --- | --- |
-| Organizations, website registration (all fields from the brief), website switcher | Done | `/seo`, `/seo/websites/new` |
+| Organizations, website switcher; Add website wizard following the brief's 11 steps: 1 URL (with Detect: technology, page language and title read from the public homepage to pre-fill fields), 2 business information, 3 industry and target country, 4 website languages; then steps 5-11 tracked on the website's Overview (Search Console, Analytics, CMS or repository where supported (optional, with an honest note per technology), ownership verification, first SEO and security audits, 90-day strategy, approved monitoring). Technology is detected automatically on save, at verification and on every audit. Scheduled monitoring and automation start only after an owner or manager approves them (recorded with who and when; can be paused) | Done | `/seo/websites/new`, Overview tab |
 | Ownership verification (meta tag, DNS TXT, or owner access in Search Console) before any crawl or scan | Done | Overview tab |
 | Technology detection (WordPress, Shopify, Next.js, React, Wix, Webflow, Drupal, hosting/CDN hints) | Done | on verification and every audit |
 | SEO crawler: robots.txt (rules + Crawl-delay), XML sitemaps (and indexes), one page at a time, page limit and delay per website, SSRF protection | Done | `src/lib/seo/crawler.ts`, `net.ts`, `robots.ts` |
@@ -34,7 +34,7 @@ It never promises rankings. It works from each website's real data and labels an
 | Backlinks: manual entry and CSV/TSV import; weekly live check of each linking page (respects robots.txt) for new/lost links, anchor and rel; profile analysis (anchor mix, rel mix, top domains) and suspicious-pattern flags (over-optimized anchors, concentration, spikes, spam); link reclaim for links to broken pages; competitor link intersect from pasted provider exports; AI link-building opportunities (industry sites, directories, digital PR, broken-link, resource pages). Every outreach is an approval request and outreach is a high-risk type that can never be auto-approved | Done (no provider) | Backlinks tab |
 | AI Senior SEO Manager with 9 specialist agents (technical, keyword, on-page, content, competitor, off-page, local, international, security), each a separate module with its own focus and rules; the brief's 15 AI decision-making rules in order (plus website isolation and prompt-injection rules) in every agent prompt and the chat; code-level guardrails: recommendations without a reason are dropped (strategy tasks, keyword ideas, page suggestions, link opportunities), strategy tasks are ordered by priority, drafts and approval requests that guarantee rankings or propose paid links, PBNs, link schemes, cloaking, doorway pages, keyword stuffing or fake reviews are refused, and a chat reply that does is flagged | Done | `src/lib/seo/agents.ts`, `guardrails.ts`, `ai.ts` |
 | AI SEO chat assistant per website: private per user; answers only from the selected website's data (audit, keywords, Search Console with week-over-week movers, GA4, competitors, backlinks and provider estimates, security audit and alerts, locations, strategy, reports); a second website is read only when the user picks it under "Compare with" (same organization, view access, kept labeled and separate, never used for changes); the 14 example questions from the brief as one-click starters in English, Arabic, Urdu and Hindi; reply language Auto or chosen (11 languages, RTL aware); tools: draft content, send changes to Approvals, add a competitor the user agrees to, generate the weekly/monthly SEO or security report (owner/manager). It never edits the website and cannot browse the web, so competitor suggestions are labeled candidates | Done | AI Assistant tab, `/api/seo/chat` |
-| AI 90-day strategy (Month 1/2/3, tasks with specialist, priority, effort, evidence; KPIs with measured baselines only; data limitations) | Done | Overview tab |
+| AI 90-day strategy built from the brief's roadmap template (Month 1 foundation: audit, fixes, Google, keywords, competitors, key pages; Month 2 growth: approved content, internal links, service/product pages, local SEO, legitimate backlinks; Month 3 review: rankings, content refresh, new keywords, competitor review, conversions, next 90 days), adjusted to the website's real condition and industry: each task names the template item it delivers, every skipped item carries a reason (already done, not relevant, moved), industry notes, tasks ordered by priority, KPIs with measured baselines only; template items the plan misses are shown, never hidden. Refreshed monthly by automation | Done | Overview tab, `src/lib/seo/roadmap.ts` |
 | AI content brief + full draft with all 9 required elements and fact-check flags | Done | Content Manager tab |
 | AI keyword ideas (labelled unmeasured) | Done | Keywords tab |
 | AI on-page suggestions per page → approval requests with before/after | Done | SEO Audit tab → Suggest |
@@ -77,7 +77,8 @@ Same Next.js 16 app and Supabase project as the rest of SmartNexera. No new serv
 ```
 /seo/onboarding                       create organization
 /seo                                  all-websites overview and comparison
-/seo/websites/new                     register a website (step 1 of onboarding)
+/seo/websites/new                     Add website wizard (onboarding steps 1-4)
+/seo/mfa                              second sign-in step (authenticator code) or MFA setup when required
 /seo/w/[id]/[tab]                     18 tabs: overview, assistant, audit, keywords, rankings, search-console,
                                       analytics, technical, content, competitors, backlinks, local, international,
                                       security, approvals, automation, reports, settings
@@ -232,13 +233,14 @@ npm run typecheck && npm run lint && npm run build
 
 ## 5. Administrator manual
 
-**Add a website.** Overview → Add website. Fill in the website and business details, competitors and target keywords. Then on the website's Overview tab:
+**Add a website.** Overview → Add website. The wizard asks for the URL (press Detect to read the technology and language from the homepage), business information, industry and target country, and languages. Then the website's Overview tab lists steps 5-11 with their status:
 
-1. **Verify ownership**: add the meta tag to the homepage `<head>` or the DNS TXT record shown, then press Verify. Or connect Google: owner/full access to the matching Search Console property verifies it too. Until then no crawl or security scan runs.
-2. **Connect Google**: Settings → Integrations → Connect Google, sign in with an account that has access to the property. The Search Console property is matched automatically when possible; otherwise pick it, and pick the GA4 property. Press "Refresh Google data" on the Search Console tab for the first load.
-3. **Run the first audits**: SEO audit (up to 4 minutes; the crawler is deliberately slow) and security audit.
-4. **Generate the 90-day strategy** on the Overview tab.
-5. **Automation**: choose Mode A or B, the daily/weekly/monthly switches, the traffic-drop threshold and the alert email. Scheduled runs appear in the Automation tab's run history.
+1. **Connect Google** and, where supported, the repository or CMS (see Settings).
+2. **Verify ownership**: add the meta tag to the homepage `<head>` or the DNS TXT record shown, then press Verify. Or connect Google: owner/full access to the matching Search Console property verifies it too. Until then no crawl or security scan runs.
+3. **Google details**: Settings → Integrations → Connect Google, sign in with an account that has access to the property. The Search Console property is matched automatically when possible; otherwise pick it, and pick the GA4 property. Press "Refresh Google data" on the Search Console tab for the first load.
+4. **Run the first audits**: SEO audit (up to 4 minutes; the crawler is deliberately slow) and security audit.
+5. **Generate the 90-day strategy** on the Overview tab.
+6. **Approve monitoring** (Overview or Automation tab): nothing runs on a schedule before this. Then choose Mode A or B, the daily/weekly/monthly switches, tasks, the traffic-drop threshold and the alert email. Scheduled runs appear in the Automation tab's run history.
 
 **Approvals.** Everything the AI proposes lands in Approvals with before/after values, the reason and the evidence. Approve or reject with a note. After your team (or developer) makes the change on the website, press "Mark as applied". If you undo it, press "Mark as rolled back". High-impact changes always wait for a person.
 

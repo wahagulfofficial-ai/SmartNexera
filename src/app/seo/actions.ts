@@ -17,6 +17,9 @@ import { domainOf } from "@/lib/seo/providers";
 import { SECURITY_CHECKLIST } from "@/lib/seo/security";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { suspiciousReason } from "@/lib/seo/backlinks";
+import { fetchUrl } from "@/lib/seo/net";
+import { detectFromHomepage } from "@/lib/seo/onboarding-detect";
+import { rateLimit } from "@/lib/rate-limit";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const list = (fd: FormData, k: string) => str(fd, k).split(/[\n,]/).map((s) => s.trim()).filter(Boolean).slice(0, 50);
@@ -170,7 +173,46 @@ export async function createWebsite(fd: FormData) {
   if (comps.length) await supabase.from("seo_competitors").insert(comps);
   const kws = f.values.target_keywords.map((k) => ({ website_id: data.id, org_id: str(fd, "org"), keyword: k.slice(0, 200), source: "manual", priority: "high", language: f.values.primary_language, country: f.values.country }));
   if (kws.length) await supabase.from("seo_keywords").insert(kws);
+  // Automatic technology detection from the public homepage (one polite request, SSRF-protected).
+  try {
+    const home = await fetchUrl(f.values.url, { maxBytes: 1_000_000, timeoutMs: 8000 });
+    if (home.status === 200) {
+      const d = detectFromHomepage(home.body, home.headers);
+      const patch: Record<string, unknown> = {};
+      if (d.technology.length) patch.detected_technology = d.technology;
+      if (d.technology.length && !f.values.technology) patch.technology = d.technology[0];
+      if (Object.keys(patch).length) await supabase.from("seo_websites").update(patch).eq("id", data.id);
+    }
+  } catch {
+    // Detection is best effort; it runs again on verification and every audit.
+  }
   redirect(`/seo/w/${data.id}/overview?setup=1`);
+}
+
+/** Wizard step 1: detect technology, declared language and title from the public homepage. */
+export async function detectSite(url: string): Promise<{ ok: boolean; technology: string[]; language: string | null; title: string | null; error?: string }> {
+  const { user } = await requireSeoUser();
+  const empty = { technology: [], language: null, title: null };
+  if (!rateLimit(`seo-detect:${user.id}`, 10, 60_000).ok) return { ok: false, ...empty, error: "Too many checks. Wait a minute." };
+  let target: string;
+  try { target = normalizeSiteUrl(url); } catch { return { ok: false, ...empty, error: "Enter a valid website URL." }; }
+  try {
+    const home = await fetchUrl(target, { maxBytes: 1_000_000, timeoutMs: 8000 });
+    if (home.status !== 200) return { ok: false, ...empty, error: home.status ? `The homepage returned HTTP ${home.status}.` : "The website could not be reached." };
+    return { ok: true, ...detectFromHomepage(home.body, home.headers) };
+  } catch {
+    return { ok: false, ...empty, error: "The website could not be reached." };
+  }
+}
+
+/** Onboarding step 11: the owner or manager approves scheduled monitoring and automation. */
+export async function approveMonitoring(fd: FormData) {
+  const id = str(fd, "website");
+  const { supabase } = await guard(id, "manage");
+  const on = str(fd, "approve") !== "0";
+  const { error } = await supabase.from("seo_website_settings").update({ monitoring_approved_at: on ? new Date().toISOString() : null }).eq("website_id", id);
+  if (error) back(`/seo/w/${id}/overview`, { error: code(error) });
+  back(str(fd, "back") === "automation" ? `/seo/w/${id}/automation` : `/seo/w/${id}/overview`, { saved: "1" });
 }
 
 export async function updateWebsite(fd: FormData) {

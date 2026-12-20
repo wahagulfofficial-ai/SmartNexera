@@ -1,6 +1,6 @@
 import type { TabProps } from "@/lib/seo/tabs";
 import { fmtDateTime } from "@/lib/seo/context";
-import { shareReport, updateSettings } from "@/app/seo/actions";
+import { approveMonitoring, shareReport, updateSettings } from "@/app/seo/actions";
 import { RunButton } from "../run-button";
 import { AUTOMATION_TASKS } from "@/lib/seo/automation";
 
@@ -17,6 +17,16 @@ export async function AutomationTab({ ctx }: TabProps) {
   ]);
   return (
     <div className="space-y-6">
+      {s && (
+        <Card>
+          <form action={approveMonitoring} className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <input type="hidden" name="website" value={site.id} /><input type="hidden" name="back" value="automation" />
+            <input type="hidden" name="approve" value={s.monitoring_approved_at ? "0" : "1"} />
+            <p>{s.monitoring_approved_at ? <span className="text-emerald-300">Monitoring approved {fmtDateTime(s.monitoring_approved_at)}: scheduled tasks run as set below.</span> : <span className="text-amber-200">Monitoring is not approved yet: nothing runs on a schedule for this website.</span>}</p>
+            {can.manage && <SubmitButton>{s.monitoring_approved_at ? "Pause all scheduled monitoring" : "Approve and start monitoring"}</SubmitButton>}
+          </form>
+        </Card>
+      )}
       {s && (
         <Card>
           <form action={updateSettings} className="space-y-5">

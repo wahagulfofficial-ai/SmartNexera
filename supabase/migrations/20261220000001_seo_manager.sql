@@ -100,6 +100,9 @@ create table if not exists public.seo_website_settings (
   mode text not null default 'recommend' check (mode in ('recommend', 'controlled')),
   -- Low-risk change types the owner allows to be auto-approved in controlled mode.
   allowed_auto_tasks text[] not null default '{}',
+  -- Step 11 of onboarding: nothing runs on a schedule until the owner or manager approves monitoring.
+  monitoring_approved_at timestamptz,
+  monitoring_approved_by uuid references auth.users(id),
   daily_enabled boolean not null default true,
   weekly_enabled boolean not null default true,
   monthly_enabled boolean not null default true,
@@ -809,6 +812,22 @@ begin
     execute format('create trigger %I before insert or update of website_id, org_id on public.%I for each row execute function public.seo_child_org()', t || '_org', t);
   end loop;
 end $$;
+
+-- Monitoring approval is always recorded with the person who gave it.
+create or replace function public.seo_settings_monitoring_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and new.monitoring_approved_at is distinct from old.monitoring_approved_at then
+    new.monitoring_approved_at := case when new.monitoring_approved_at is null then null else now() end;
+    new.monitoring_approved_by := case when new.monitoring_approved_at is null then null else auth.uid() end;
+  elsif auth.uid() is not null then
+    new.monitoring_approved_by := old.monitoring_approved_by;
+  end if;
+  return new;
+end $$;
+drop trigger if exists seo_settings_monitoring on public.seo_website_settings;
+create trigger seo_settings_monitoring before update on public.seo_website_settings
+  for each row execute function public.seo_settings_monitoring_guard();
 
 -- Org-level rows (notifications) may have no website; when they do, the org comes from it.
 create or replace function public.seo_child_org_optional()

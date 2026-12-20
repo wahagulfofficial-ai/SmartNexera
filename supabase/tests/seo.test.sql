@@ -306,5 +306,13 @@ select pg_temp.as_service();
 update public.seo_organizations set require_mfa = false where id = pg_temp.id('orgA');
 delete from auth.mfa_factors;
 
+-- 8. Onboarding step 11: monitoring approval is recorded with the approver --------
+select pg_temp.as_user('51000000-0000-0000-0000-00000000000b');
+update public.seo_website_settings set monitoring_approved_at = '2000-01-01', monitoring_approved_by = '51000000-0000-0000-0000-00000000000a' where website_id = pg_temp.id('siteA1');
+do $$ begin
+  assert (select monitoring_approved_by from public.seo_website_settings where website_id = pg_temp.id('siteA1')) = '51000000-0000-0000-0000-00000000000b', 'approver is the signed-in user';
+  assert (select monitoring_approved_at from public.seo_website_settings where website_id = pg_temp.id('siteA1')) > now() - interval '1 minute', 'approval time is now';
+end $$;
+
 select pg_temp.as_service();
 \echo 'seo.test.sql: all assertions passed'

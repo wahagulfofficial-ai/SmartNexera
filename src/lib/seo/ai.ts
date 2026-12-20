@@ -10,6 +10,7 @@ import { gscChanges, movers, type Row as GscRow, type Totals as GscTotals } from
 
 import { structuredCall } from "./llm";
 import { withReason } from "./guardrails";
+import { ROADMAP_KEYS, roadmapGaps, templatePrompt } from "./roadmap";
 export { aiConfigHint, isAiConfigured, SEO_MODEL } from "./llm";
 
 /* ------------------------- Website data context ------------------------- */
@@ -130,27 +131,35 @@ const prio = { type: "string", enum: ["critical", "high", "medium", "low"] };
 export type Strategy = {
   summary: string;
   data_limitations: string[];
-  months: { month: number; theme: string; tasks: { title: string; specialist: string; priority: string; effort: string; why: string; evidence: string }[] }[];
+  months: { month: number; theme: string; tasks: { title: string; specialist: string; priority: string; effort: string; why: string; evidence: string; template_item?: string }[] }[];
   kpis: { metric: string; baseline: string; source: string }[];
+  /** How the standard roadmap was adapted to this website's real condition and industry. */
+  adjustments?: { template_item: string; decision: "already_done" | "not_relevant" | "moved" | "expanded"; reason: string }[];
+  industry_notes?: string;
+  /** Template items the plan did not schedule or explain (computed, not from the AI). */
+  uncovered?: string[];
 };
 
 export async function generateStrategy(ctx: WebsiteContext): Promise<Strategy> {
   const today = new Date().toISOString().slice(0, 10);
   const plan = await structured<Strategy>(
     managerSystemPrompt(today),
-    `Create a personalized 90-day SEO strategy for this website, based only on its data below. Structure: Month 1 (technical audit and high-priority fixes, Google integrations, keyword research, competitor analysis, optimize important pages), Month 2 (approved content, internal linking, service/product pages, local SEO if relevant, legitimate backlink opportunities), Month 3 (analyze ranking and traffic changes, improve underperforming content, new keyword opportunities, competitor review, conversion opportunities, prepare the next 90 days). Adjust to the real condition of the website. 4 to 8 tasks per month. KPIs must use baselines only from measured data (or "not available").\n\n<website_data>\n${JSON.stringify(ctx).slice(0, 150_000)}\n</website_data>`,
+    `Create a personalized 90-day SEO strategy for this website, based only on its data below. Start from this standard roadmap and adjust it to the website's real condition and its industry (${ctx.website?.industry ?? "industry not set"}, ${ctx.website?.country ?? "country not set"}${ctx.website?.is_local_business ? ", local business" : ""}):\n${templatePrompt()}\n\nFor every task, set template_item to the [key] it delivers, or "additional" for extra work the data calls for. For every template item you do not schedule, add an adjustment saying why (already_done with evidence, e.g. Google is already connected; not_relevant, e.g. local SEO for a non-local business; moved to another month). Use "expanded" when the data calls for more than the template. Put the highest-impact work first in each month. 4 to 8 tasks per month. In industry_notes, say what this industry needs (search behavior, seasonality, trust signals, regulations) without inventing data. KPIs must use baselines only from measured data (or "not available").\n\n<website_data>\n${JSON.stringify(ctx).slice(0, 150_000)}\n</website_data>`,
     "seo_strategy",
     obj({
       summary: str,
       data_limitations: arr(str),
-      months: arr(obj({ month: { type: "integer" }, theme: str, tasks: arr(obj({ title: str, specialist: { type: "string", enum: SPECIALISTS.map((s) => s.name) }, priority: prio, effort: { type: "string", enum: ["small", "medium", "large"] }, why: str, evidence: str })) })),
+      months: arr(obj({ month: { type: "integer" }, theme: str, tasks: arr(obj({ title: str, specialist: { type: "string", enum: SPECIALISTS.map((s) => s.name) }, priority: prio, effort: { type: "string", enum: ["small", "medium", "large"] }, why: str, evidence: str, template_item: { type: "string", enum: [...ROADMAP_KEYS, "additional"] } })) })),
       kpis: arr(obj({ metric: str, baseline: str, source: str })),
+      adjustments: arr(obj({ template_item: { type: "string", enum: ROADMAP_KEYS }, decision: { type: "string", enum: ["already_done", "not_relevant", "moved", "expanded"] }, reason: str })),
+      industry_notes: str,
     }),
     12000,
   );
   // Rules 5 and 15: tasks need a reason, and each month lists the highest-impact work first.
   const rank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
-  return { ...plan, months: (plan.months ?? []).map((m) => ({ ...m, tasks: withReason(m.tasks, "why").sort((a, b) => (rank[a.priority] ?? 4) - (rank[b.priority] ?? 4)) })) };
+  const out: Strategy = { ...plan, months: (plan.months ?? []).map((m) => ({ ...m, tasks: withReason(m.tasks, "why").sort((a, b) => (rank[a.priority] ?? 4) - (rank[b.priority] ?? 4)) })), adjustments: withReason(plan.adjustments ?? [], "reason") };
+  return { ...out, uncovered: roadmapGaps(out) };
 }
 
 /* ----------------------------- Content brief ----------------------------- */
