@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getServerClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { verifyState } from "@/lib/seo/crypto";
-import { exchangeCode, listGa4Properties, listGscSites, matchGscProperty, saveGoogleTokens } from "@/lib/seo/google";
+import { exchangeCode, GBP_SCOPE, listGa4Properties, listGbpLocations, listGscSites, matchGscProperty, saveGoogleTokens } from "@/lib/seo/google";
+import { domainOf } from "@/lib/seo/providers";
 import { markVerifiedBySearchConsole, setIntegration } from "@/lib/seo/jobs";
 
 export async function GET(request: NextRequest) {
@@ -38,6 +39,13 @@ export async function GET(request: NextRequest) {
     if (match && (match.permissionLevel === "siteOwner" || match.permissionLevel === "siteFullUser")) await markVerifiedBySearchConsole(site.id);
     const props = await listGa4Properties(tokens.access_token).catch(() => []);
     await setIntegration(site, "ga4", props.length === 1 ? "connected" : "needs_property", { property_id: props.length === 1 ? props[0].property : null, property_label: props.length === 1 ? `${props[0].displayName} (${props[0].account})` : null, account_email: tokens.email });
+    // Business Profile: only when the approved scope was granted. Match the location by website domain.
+    if (tokens.scope.includes(GBP_SCOPE)) {
+      const locs = await listGbpLocations(tokens.access_token).catch(() => []);
+      const hits = locs.filter((l) => l.website && domainOf(l.website) === domainOf(site.url));
+      const pick = hits.length === 1 ? hits[0] : locs.length === 1 ? locs[0] : null;
+      await setIntegration(site, "gbp", pick ? "connected" : "needs_property", { property_id: pick ? `${pick.account}~${pick.name}` : null, property_label: pick ? `${pick.title}${pick.address ? ` (${pick.address})` : ""}` : null, account_email: tokens.email });
+    }
     return back("saved=1&google=connected");
   } catch (err) {
     console.error("[seo] google callback", err instanceof Error ? err.message : err);

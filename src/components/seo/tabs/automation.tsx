@@ -2,6 +2,9 @@ import type { TabProps } from "@/lib/seo/tabs";
 import { fmtDateTime } from "@/lib/seo/context";
 import { shareReport, updateSettings } from "@/app/seo/actions";
 import { RunButton } from "../run-button";
+import { AUTOMATION_TASKS } from "@/lib/seo/automation";
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 import { Card, Empty, Field, SectionTitle, SubmitButton, Table, Td, inputClass } from "../ui";
 
 export const AUTO_TASKS: [string, string][] = [["meta_title", "SEO title drafts"], ["meta_description", "Meta description drafts"], ["heading", "Heading suggestions"], ["image_alt", "Approved image alt text"], ["internal_links", "Internal link suggestions"], ["structured_data", "Approved structured data"], ["content_draft", "Content drafts"], ["sitemap", "Approved sitemap updates"]];
@@ -14,11 +17,6 @@ export async function AutomationTab({ ctx }: TabProps) {
   ]);
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-3 text-sm">
-        <Card><p className="font-semibold">Daily</p><p className="mt-1 text-slate-400">Availability · Search Console and Analytics refresh · traffic-drop alert · critical security quick check (certificate, headers, exposed files) · email for critical alerts</p></Card>
-        <Card><p className="font-semibold">Weekly (Mondays)</p><p className="mt-1 text-slate-400">Full SEO audit (technical health, on-page, content) · PageSpeed / Core Web Vitals · keyword rankings from Search Console · weekly SEO report</p></Card>
-        <Card><p className="font-semibold">Monthly (1st)</p><p className="mt-1 text-slate-400">Full security audit · monthly SEO report (traffic, keywords, competitors, recommendations, next-month plan) · monthly security report</p></Card>
-      </div>
       {s && (
         <Card>
           <form action={updateSettings} className="space-y-5">
@@ -26,14 +24,27 @@ export async function AutomationTab({ ctx }: TabProps) {
             <fieldset disabled={!can.manage} className="space-y-5">
               <div>
                 <p className="mb-2 font-semibold">Operating mode</p>
-                <label className="mb-1 flex items-start gap-2 text-sm"><input type="radio" name="mode" value="recommend" defaultChecked={s.mode === "recommend"} className="mt-1" /> <span><strong>Mode A: Recommendation.</strong> Every suggestion waits for approval, with before and after values.</span></label>
-                <label className="flex items-start gap-2 text-sm"><input type="radio" name="mode" value="controlled" defaultChecked={s.mode === "controlled"} className="mt-1" /> <span><strong>Mode B: Controlled automation.</strong> Low-risk change types you tick below are approved automatically. URL changes, deleting pages, robots.txt, canonicals, publishing, redirects, security and access settings always wait for a person (enforced in the database).</span></label>
+                <label className="mb-1 flex items-start gap-2 text-sm"><input type="radio" name="mode" value="recommend" defaultChecked={s.mode === "recommend"} className="mt-1" /> <span><strong>Mode A: Recommendation.</strong> The AI analyzes the website, identifies issues and prepares suggested changes with before and after values. Every suggestion waits for approval.</span></label>
+                <label className="flex items-start gap-2 text-sm"><input type="radio" name="mode" value="controlled" defaultChecked={s.mode === "controlled"} className="mt-1" /> <span><strong>Mode B: Controlled automation.</strong> Low-risk change types you tick below are approved automatically (metadata drafts, approved alt text, internal link suggestions, content drafts, structured data, sitemap updates; SEO reports are always generated on schedule). URL changes, deleting pages, robots.txt, canonicals, publishing, redirects, security and access settings always wait for a named person (enforced in the database). Important website content is never published or overwritten without that approval, and every change keeps its history and can be rolled back.</span></label>
                 <div className="mt-2 grid gap-1 ps-6 text-sm sm:grid-cols-2">{AUTO_TASKS.map(([k, l]) => <label key={k} className="flex items-center gap-2"><input type="checkbox" name="allowed_auto_tasks" value={k} defaultChecked={(s.allowed_auto_tasks as string[]).includes(k)} /> {l}</label>)}</div>
               </div>
-              <div className="flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-2"><input type="checkbox" name="daily_enabled" defaultChecked={s.daily_enabled} /> Daily checks</label>
-                <label className="flex items-center gap-2"><input type="checkbox" name="weekly_enabled" defaultChecked={s.weekly_enabled} /> Weekly jobs</label>
-                <label className="flex items-center gap-2"><input type="checkbox" name="monthly_enabled" defaultChecked={s.monthly_enabled} /> Monthly jobs</label>
+              <div>
+                <p className="mb-2 font-semibold">Schedules for {site.name}</p>
+                <p className="mb-3 text-xs text-slate-500">The scheduler runs once a day (03:00 UTC). Untick a task to stop it for this website only. Tasks that need something missing (Google, verification, AI key) are recorded as skipped with the reason.</p>
+                <div className="grid gap-4 md:grid-cols-3 text-sm">
+                  {(["daily", "weekly", "monthly"] as const).map((sch) => (
+                    <div key={sch} className="rounded-xl border border-white/10 p-3">
+                      <label className="flex items-center gap-2 font-semibold capitalize"><input type="checkbox" name={`${sch}_enabled`} defaultChecked={s[`${sch}_enabled`]} /> {sch} tasks</label>
+                      {sch === "weekly" && <label className="mt-2 flex items-center gap-2 text-xs text-slate-400">Every <select name="weekly_day" defaultValue={s.weekly_day ?? 1} className="rounded border border-white/15 bg-transparent px-1 py-0.5">{DAYS.map((d, i) => <option key={d} value={i} className="bg-slate-900">{d}</option>)}</select> (UTC)</label>}
+                      {sch === "monthly" && <label className="mt-2 flex items-center gap-2 text-xs text-slate-400">On day <input name="monthly_day" type="number" min={1} max={28} defaultValue={s.monthly_day ?? 1} className="w-14 rounded border border-white/15 bg-transparent px-1 py-0.5" /> of each month</label>}
+                      <ul className="mt-2 space-y-1">
+                        {AUTOMATION_TASKS.filter((t) => t.schedule === sch).map((t) => (
+                          <li key={t.key}><label className="flex items-start gap-2 text-xs"><input type="checkbox" name="tasks" value={t.key} defaultChecked={!((s.disabled_tasks as string[] | null) ?? []).includes(t.key)} className="mt-0.5" /> <span>{t.label}{t.needs && <span className="text-slate-500"> · needs {t.needs}</span>}</span></label></li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-4">
                 <Field label="Traffic drop alert (%)" hint="Last 7 days vs previous 7"><input name="traffic_drop_pct" type="number" min={5} max={90} defaultValue={s.traffic_drop_pct} className={inputClass} /></Field>
@@ -49,7 +60,7 @@ export async function AutomationTab({ ctx }: TabProps) {
       <SectionTitle>Run history</SectionTitle>
       {!runs?.length ? <Empty>No runs yet. Scheduled runs start after the cron job is set up (see the administrator manual) and the website is verified.</Empty> : (
         <Table head={["When", "Schedule", "Task", "Status", "Detail"]}>
-          {runs.map((r) => <tr key={r.id}><Td className="text-xs">{fmtDateTime(r.started_at)}</Td><Td className="text-xs">{r.schedule}</Td><Td className="text-xs">{r.task.replace(/_/g, " ")}</Td><Td className={`text-xs ${r.status === "failed" ? "text-red-300" : r.status === "warning" ? "text-amber-200" : "text-emerald-300"}`}>{r.status}</Td><Td className="text-xs text-slate-400">{r.detail}</Td></tr>)}
+          {runs.map((r) => <tr key={r.id}><Td className="text-xs">{fmtDateTime(r.started_at)}</Td><Td className="text-xs">{r.schedule}</Td><Td className="text-xs">{r.task.replace(/_/g, " ")}</Td><Td className={`text-xs ${r.status === "failed" ? "text-red-300" : r.status === "warning" ? "text-amber-200" : "text-emerald-300"}`}>{r.status}</Td><Td className="text-xs text-slate-400">{r.detail}{r.data ? <details><summary className="cursor-pointer text-slate-500">Details</summary><pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap text-[11px]">{JSON.stringify(r.data, null, 1).slice(0, 4000)}</pre></details> : null}</Td></tr>)}
         </Table>
       )}
     </div>

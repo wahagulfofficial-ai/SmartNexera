@@ -1,18 +1,14 @@
 import type { TabProps } from "@/lib/seo/tabs";
 import { fmtDateTime } from "@/lib/seo/context";
-import { isGoogleConfigured, googleAccessToken, listGa4Properties, listGscSites } from "@/lib/seo/google";
-import { deleteWebsite, disconnectGoogle, selectGoogleProperty, updateWebsite } from "@/app/seo/actions";
+import { isGbpEnabled, isGoogleConfigured, googleAccessToken, listGa4Properties, listGbpLocations, listGscSites, type GbpLocation } from "@/lib/seo/google";
+import { connectProvider, deleteWebsite, disconnectGoogle, disconnectProvider, selectGoogleProperty, updateWebsite } from "@/app/seo/actions";
+import { PROVIDERS, type KeyProvider } from "@/lib/seo/providers";
+import { RunButton } from "../run-button";
 import { WebsiteFields } from "../website-fields";
 import { Card, Field, IntegrationStatus, SectionTitle, SubmitButton, Table, Td, inputClass } from "../ui";
 
-const OPTIONAL = [
-  ["bing", "Bing Webmaster Tools", "Official API with an API key per site. Planned."],
-  ["ahrefs", "Ahrefs", "Paid API plan required (backlinks, keyword volume). Planned."],
-  ["semrush", "SEMrush", "Paid API units required (keyword volume, difficulty, competitors). Planned."],
-  ["moz", "Moz", "Paid API plan required (links, domain authority). Planned."],
-  ["screaming_frog", "Screaming Frog", "Desktop crawler; import its CSV exports. Planned."],
-  ["cms", "CMS / website API", "WordPress REST, Shopify Admin API or a custom endpoint, to apply approved changes. Planned."],
-] as const;
+const KEY_PROVIDERS: KeyProvider[] = ["bing", "ahrefs", "semrush", "moz"];
+const OPTION_FIELD: Partial<Record<KeyProvider, [string, string]>> = { bing: ["Site URL as verified in Bing (optional)", "https://www.example.com/"], semrush: ["Database (optional, default us)", "us, uk, ae, in…"] };
 
 export async function SettingsTab({ ctx }: TabProps) {
   const { supabase, site, can } = ctx;
@@ -25,10 +21,12 @@ export async function SettingsTab({ ctx }: TabProps) {
   let gscSites: { siteUrl: string; permissionLevel: string }[] = [];
   let gaProps: { property: string; displayName: string; account: string }[] = [];
   let listError: string | null = null;
-  if (google?.status === "connected" && (get("gsc")?.status !== "connected" || get("ga4")?.status !== "connected")) {
+  let gbpLocs: GbpLocation[] = [];
+  const gbpNeeds = isGbpEnabled() && get("gbp")?.status !== "connected";
+  if (google?.status === "connected" && (get("gsc")?.status !== "connected" || get("ga4")?.status !== "connected" || gbpNeeds)) {
     try {
       const token = await googleAccessToken(site.id);
-      [gscSites, gaProps] = await Promise.all([listGscSites(token).catch(() => []), listGa4Properties(token).catch(() => [])]);
+      [gscSites, gaProps, gbpLocs] = await Promise.all([listGscSites(token).catch(() => []), listGa4Properties(token).catch(() => []), gbpNeeds ? listGbpLocations(token).catch(() => []) : Promise.resolve([])]);
     } catch (err) {
       listError = err instanceof Error ? err.message : "Could not list Google properties.";
     }
@@ -73,8 +71,60 @@ export async function SettingsTab({ ctx }: TabProps) {
             <div className="flex items-center justify-between"><p className="font-semibold">Google PageSpeed Insights</p><IntegrationStatus status={get("psi")?.status} /></div>
             <p className="mt-1 text-sm text-slate-400">Official API; works without sign-in. Set GOOGLE_PAGESPEED_API_KEY on the server for a higher quota. Run it from the Technical SEO tab.</p>
             <div className="mt-4 flex items-center justify-between"><p className="font-semibold">Google Business Profile</p><IntegrationStatus status={get("gbp")?.status} /></div>
-            <p className="mt-1 text-sm text-slate-400">Needs Google&apos;s API access approval for your Cloud project. Planned once approved.</p>
-            <div className="mt-4"><Table head={["Optional source", "Status", "Notes"]}>{OPTIONAL.map(([k, name, note]) => <tr key={k}><Td>{name}</Td><Td><IntegrationStatus status={get(k)?.status} /></Td><Td className="text-xs text-slate-400">{note}</Td></tr>)}</Table></div>
+            {isGbpEnabled() ? (
+              <>
+                <p className="mt-1 text-sm text-slate-400">Read-only: views on Search and Maps, website clicks, calls, direction requests, messages, bookings and reviews, shown on the Local SEO tab. {get("gbp")?.property_label ? <>Location: {get("gbp")!.property_label}.</> : "Reconnect Google to grant Business Profile access, then pick the location."}</p>
+                {get("gbp")?.last_error && <p className="text-xs text-red-300">{get("gbp")!.last_error}</p>}
+                {gbpLocs.length > 0 && (
+                  <form action={selectGoogleProperty} className="mt-2 flex gap-2">
+                    <input type="hidden" name="website" value={site.id} /><input type="hidden" name="provider" value="gbp" />
+                    <select name="property" className={inputClass}>{gbpLocs.map((l) => <option key={l.name} value={`${l.account}~${l.name}|${l.title}${l.address ? ` (${l.address})` : ""}`}>{l.title}{l.address ? ` · ${l.address}` : ""}</option>)}</select>
+                    <button className="rounded-lg border border-white/15 px-3 text-sm">Use</button>
+                  </form>
+                )}
+              </>
+            ) : <p className="mt-1 text-sm text-slate-400">NOT CONNECTED. Google must first approve Business Profile API access for your Cloud project (request it in Google&apos;s Business Profile API contact form). After approval, set GOOGLE_GBP_ENABLED=true and reconnect Google. Nothing is simulated until then.</p>}
+          </Card>
+        </div>
+        <h3 className="mb-3 mt-6 font-semibold">Other SEO data sources</h3>
+        <p className="mb-3 text-sm text-slate-400">Each source uses its official API with your own account and key; none of them is free by default, and their numbers are estimates labeled with the source and date. Keys are encrypted on the server for this website only and are never sent to the browser.</p>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {KEY_PROVIDERS.map((p) => {
+            const i = get(p);
+            const info = PROVIDERS[p];
+            const opt = OPTION_FIELD[p];
+            return (
+              <Card key={p}>
+                <div className="flex items-center justify-between"><p className="font-semibold">{info.name}</p><IntegrationStatus status={i?.status} /></div>
+                <p className="mt-1 text-xs text-slate-400"><strong>Data:</strong> {info.data}.</p>
+                <p className="mt-1 text-xs text-slate-500"><strong>Access:</strong> {info.access} <a href={info.docs} target="_blank" rel="noopener noreferrer" className="text-cyan">Docs</a></p>
+                {i?.last_sync_at && <p className="mt-1 text-xs text-slate-400">Last refresh {fmtDateTime(i.last_sync_at)}{i.property_label ? ` · ${i.property_label}` : ""}</p>}
+                {i?.last_error && <p className="mt-1 text-xs text-red-300">{i.last_error}</p>}
+                {can.manage && (i?.status === "connected" || i?.status === "error" ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <RunButton websiteId={site.id} job="provider_sync" label="Refresh now" busyLabel="Refreshing…" variant="ghost" />
+                    <form action={disconnectProvider}><input type="hidden" name="website" value={site.id} /><input type="hidden" name="provider" value={p} /><button className="rounded-lg border border-red-500/40 px-3 py-2 text-sm text-red-300">Disconnect</button></form>
+                  </div>
+                ) : (
+                  <form action={connectProvider} className="mt-3 space-y-2">
+                    <input type="hidden" name="website" value={site.id} /><input type="hidden" name="provider" value={p} />
+                    <Field label={info.keyHint}><input name="api_key" type="password" autoComplete="off" required className={inputClass} /></Field>
+                    {opt && <Field label={opt[0]}><input name="option" placeholder={opt[1]} className={inputClass} /></Field>}
+                    <SubmitButton>Save and test</SubmitButton>
+                  </form>
+                ))}
+              </Card>
+            );
+          })}
+          <Card>
+            <div className="flex items-center justify-between"><p className="font-semibold">{PROVIDERS.screaming_frog.name}</p><IntegrationStatus status={get("screaming_frog")?.status} /></div>
+            <p className="mt-1 text-xs text-slate-400"><strong>Data:</strong> {PROVIDERS.screaming_frog.data}.</p>
+            <p className="mt-1 text-xs text-slate-500"><strong>Access:</strong> {PROVIDERS.screaming_frog.access} Upload on the Technical SEO tab.</p>
+            {get("screaming_frog")?.property_label && <p className="mt-1 text-xs text-slate-400">{get("screaming_frog")!.property_label}</p>}
+          </Card>
+          <Card>
+            <div className="flex items-center justify-between"><p className="font-semibold">CMS / website API</p><IntegrationStatus status={get("cms")?.status} /></div>
+            <p className="mt-1 text-xs text-slate-400">WordPress REST, Shopify Admin API or a custom endpoint, to apply approved changes. Until one is connected, approved changes are exported for your developer to apply.</p>
           </Card>
         </div>
       </section>

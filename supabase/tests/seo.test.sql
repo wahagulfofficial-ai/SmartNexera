@@ -172,6 +172,16 @@ do $$ begin
     assert (select status from public.seo_approvals where id = pg_temp.id('ap_robots2')) = 'pending', 'no direct updates';
   end;
 end $$;
+select public.seo_mark_approval(pg_temp.id('ap_robots'), 'rolled_back', 'Crawl errors after change');
+do $$ begin
+  assert (select status from public.seo_approvals where id = pg_temp.id('ap_robots')) = 'rolled_back', 'rolled back';
+  assert (select applied_by from public.seo_approvals where id = pg_temp.id('ap_robots')) = '51000000-0000-0000-0000-00000000000b', 'rollback keeps who applied it';
+  assert (select rolled_back_by from public.seo_approvals where id = pg_temp.id('ap_robots')) = '51000000-0000-0000-0000-00000000000b', 'rollback records the person';
+  assert (select rollback_note from public.seo_approvals where id = pg_temp.id('ap_robots')) = 'Crawl errors after change', 'rollback reason kept';
+  assert (select applied_via from public.seo_approvals where id = pg_temp.id('ap_robots')) = 'manual', 'applied manually';
+  begin perform public.seo_mark_approval(pg_temp.id('ap_robots'), 'rolled_back'); assert false, 'rolled back once';
+  exception when others then assert sqlerrm like '%not_applied%', sqlerrm; end;
+end $$;
 
 -- Service role cannot approve a high-risk change without a person either.
 select pg_temp.as_service();

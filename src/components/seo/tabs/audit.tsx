@@ -8,6 +8,7 @@ import { updateIssue } from "@/app/seo/actions";
 import { RunButton } from "../run-button";
 import { Card, Empty, HealthBadge, NotConnected, PriorityBadge, SectionTitle, Stat, Table, Td, Source } from "../ui";
 import type { IndexStatus } from "@/lib/seo/google";
+import { BingSection, CrawlImportSection } from "./sources";
 
 type IssueRow = { id: number; agent: string; code: string; title: string; priority: string; affected_count: number; affected_urls: string[]; evidence: string | null; recommendation: string | null; status: string };
 
@@ -219,6 +220,8 @@ export async function TechnicalTab({ ctx }: TabProps) {
           </Card>
         </div>
       ) : <Empty>Run an audit to map the site architecture.</Empty>}
+      <BingSection ctx={ctx} />
+      <CrawlImportSection ctx={ctx} />
       <SectionTitle>Technical issues (latest audit)</SectionTitle>
       <IssueList issues={(issues ?? []) as IssueRow[]} websiteId={site.id} canEdit={can.analyst} back={`/seo/w/${site.id}/technical`} />
     </div>

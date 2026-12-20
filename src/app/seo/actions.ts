@@ -7,8 +7,12 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSeoUser, ORG_COOKIE } from "@/lib/seo/context";
-import { verifyWebsite as runVerify, setIntegration } from "@/lib/seo/jobs";
-import { revokeGoogle } from "@/lib/seo/google";
+import { verifyWebsite as runVerify, setIntegration, saveProviderKey, deleteProviderKey, syncProviders, importCrawlExport } from "@/lib/seo/jobs";
+import { PROVIDERS, type KeyProvider } from "@/lib/seo/providers";
+import { isEncryptionConfigured } from "@/lib/seo/crypto";
+import { TASK_KEYS } from "@/lib/seo/automation";
+import { GSC_WRITE_SCOPE, googleAccessToken, hasGoogleScope, revokeGoogle, setGscSitemap } from "@/lib/seo/google";
+import { domainOf } from "@/lib/seo/providers";
 import { SECURITY_CHECKLIST } from "@/lib/seo/security";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { suspiciousReason } from "@/lib/seo/backlinks";
@@ -193,6 +197,9 @@ export async function updateSettings(fd: FormData) {
     daily_enabled: fd.get("daily_enabled") === "on",
     weekly_enabled: fd.get("weekly_enabled") === "on",
     monthly_enabled: fd.get("monthly_enabled") === "on",
+    weekly_day: Math.min(6, Math.max(0, Math.trunc(Number(str(fd, "weekly_day"))) || 0)),
+    monthly_day: Math.min(28, Math.max(1, Math.trunc(Number(str(fd, "monthly_day"))) || 1)),
+    disabled_tasks: TASK_KEYS.filter((k) => !fd.getAll("tasks").map(String).includes(k)),
     traffic_drop_pct: Math.min(90, Math.max(5, Number(str(fd, "traffic_drop_pct")) || 30)),
     notify_email: str(fd, "notify_email").includes("@") ? str(fd, "notify_email").slice(0, 200) : null,
     crawl_max_pages: Math.min(500, Math.max(1, Number(str(fd, "crawl_max_pages")) || 50)),
@@ -504,7 +511,40 @@ export async function decideApproval(fd: FormData) {
   const path = safeBack(fd, "/seo/approvals");
   const { error } = ["approved", "rejected"].includes(decision)
     ? await supabase.rpc("seo_decide_approval", { p_id: str(fd, "approval"), p_decision: decision, p_note: str(fd, "note") })
-    : await supabase.rpc("seo_mark_approval", { p_id: str(fd, "approval"), p_state: decision, p_note: str(fd, "note") });
+    : await supabase.rpc("seo_mark_approval", { p_id: str(fd, "approval"), p_state: decision, p_note: str(fd, "note"), p_via: "manual" });
+  if (error) back(path, { error: code(error) });
+  back(path, { saved: "1" });
+}
+
+/**
+ * Approved sitemap change: the platform submits it to Search Console (or removes it again
+ * as the rollback). Needs the Search Console write scope (GOOGLE_SITEMAP_SUBMIT=true).
+ */
+export async function sitemapApproval(fd: FormData) {
+  const { supabase } = await requireSeoUser();
+  const path = safeBack(fd, "/seo/approvals");
+  const action = str(fd, "action") === "remove" ? "remove" : "submit";
+  const { data: a } = await supabase.from("seo_approvals").select("id, website_id, change_type, status, applied_via, after_value").eq("id", str(fd, "approval")).maybeSingle();
+  if (!a || a.change_type !== "sitemap") back(path, { error: "Approval not found." });
+  const { data: ok } = await supabase.rpc("seo_can", { site: a.website_id, cap: "manage" });
+  if (!ok) back(path, { error: "You do not have permission for that." });
+  if (action === "submit" && a.status !== "approved") back(path, { error: "Only approved sitemap changes can be submitted." });
+  if (action === "remove" && !(a.status === "applied" && a.applied_via === "search_console")) back(path, { error: "Only sitemaps submitted by the platform can be removed here." });
+  const db = getServiceClient()!;
+  const [{ data: w }, { data: gsc }] = await Promise.all([
+    db.from("seo_websites").select("url").eq("id", a.website_id).single(),
+    db.from("seo_integrations").select("property_id").eq("website_id", a.website_id).eq("provider", "gsc").maybeSingle(),
+  ]);
+  const url = (a.after_value ?? "").trim();
+  if (!/^https?:\/\/\S+$/.test(url) || !w || domainOf(url) !== domainOf(w.url)) back(path, { error: "The approved \"after\" value must be a sitemap URL on this website." });
+  if (!gsc?.property_id) back(path, { error: "Connect Search Console and choose the property first." });
+  if (!(await hasGoogleScope(a.website_id, GSC_WRITE_SCOPE))) back(path, { error: "Reconnect Google to grant sitemap submission (needs GOOGLE_SITEMAP_SUBMIT=true on the server)." });
+  try {
+    await setGscSitemap(await googleAccessToken(a.website_id), gsc.property_id, url, action);
+  } catch (err) {
+    back(path, { error: err instanceof Error ? err.message.slice(0, 200) : "Search Console request failed." });
+  }
+  const { error } = await supabase.rpc("seo_mark_approval", { p_id: a.id, p_state: action === "submit" ? "applied" : "rolled_back", p_note: action === "submit" ? "Submitted to Google Search Console by the platform" : "Sitemap removed from Search Console", p_via: "search_console" });
   if (error) back(path, { error: code(error) });
   back(path, { saved: "1" });
 }
@@ -546,7 +586,7 @@ export async function selectGoogleProperty(fd: FormData) {
   const id = str(fd, "website");
   await guard(id, "manage");
   const provider = str(fd, "provider");
-  if (provider !== "gsc" && provider !== "ga4") redirect(`/seo/w/${id}/settings`);
+  if (provider !== "gsc" && provider !== "ga4" && provider !== "gbp") redirect(`/seo/w/${id}/settings`);
   const [property, label] = str(fd, "property").split("|");
   const { data: w } = await (getServiceClient()!).from("seo_websites").select("id, org_id").eq("id", id).single();
   if (!w) redirect("/seo");
@@ -559,6 +599,61 @@ export async function disconnectGoogle(fd: FormData) {
   await guard(id, "manage");
   await revokeGoogle(id);
   const db = getServiceClient()!;
-  await db.from("seo_integrations").update({ status: "not_connected", property_id: null, property_label: null, account_email: null, last_error: null }).eq("website_id", id).in("provider", ["google", "gsc", "ga4"]);
+  await db.from("seo_integrations").update({ status: "not_connected", property_id: null, property_label: null, account_email: null, last_error: null }).eq("website_id", id).in("provider", ["google", "gsc", "ga4", "gbp"]);
   back(`/seo/w/${id}/settings`, { saved: "1" });
+}
+
+/* ------------------------ Optional SEO data sources ------------------------ */
+
+const KEY_PROVIDERS: KeyProvider[] = ["bing", "ahrefs", "semrush", "moz"];
+
+/** Stores the website's own API key (encrypted, server-side only) and tests it with one real request. */
+export async function connectProvider(fd: FormData) {
+  const id = str(fd, "website");
+  await guard(id, "manage");
+  const path = `/seo/w/${id}/settings`;
+  const provider = str(fd, "provider") as KeyProvider;
+  if (!KEY_PROVIDERS.includes(provider)) back(path, { error: "Unknown provider." });
+  if (!isEncryptionConfigured()) back(path, { error: "SEO_ENCRYPTION_KEY is not configured on the server, so API keys cannot be stored safely." });
+  const key = str(fd, "api_key");
+  if (key.length < 8 || key.length > 500 || /\s/.test(key)) back(path, { error: `Enter a valid ${PROVIDERS[provider].keyHint}.` });
+  const option = str(fd, "option").slice(0, 300); // Bing: verified site URL; SEMrush: regional database
+  if (provider === "bing" && option && !/^https?:\/\/\S+$/.test(option)) back(path, { error: "The Bing site URL must start with http:// or https://." });
+  if (provider === "semrush" && option && !/^[a-z]{2,6}(-[a-z]{2,6})?$/.test(option)) back(path, { error: "The SEMrush database is a short code such as us, uk, ae or in." });
+  const db = getServiceClient();
+  if (!db) back(path, { error: "SUPABASE_SERVICE_ROLE_KEY is not configured." });
+  const { data: w } = await db.from("seo_websites").select("id, org_id").eq("id", id).single();
+  if (!w) redirect("/seo");
+  await saveProviderKey(w, provider, key);
+  await setIntegration(w, provider, "connected", { property_id: option || null, property_label: option ? (provider === "semrush" ? `Database: ${option}` : option) : null, last_error: null });
+  const r = await syncProviders(id, provider);
+  if (r.errors.length) back(path, { error: `Key saved, but the first request failed: ${r.errors[0]}`.slice(0, 300) });
+  back(path, { saved: "1" });
+}
+
+export async function disconnectProvider(fd: FormData) {
+  const id = str(fd, "website");
+  await guard(id, "manage");
+  const provider = str(fd, "provider") as KeyProvider;
+  if (KEY_PROVIDERS.includes(provider)) {
+    await deleteProviderKey(id, provider);
+    await getServiceClient()!.from("seo_integrations").update({ status: "not_connected", property_id: null, property_label: null, last_error: null }).eq("website_id", id).eq("provider", provider);
+  }
+  back(`/seo/w/${id}/settings`, { saved: "1" });
+}
+
+/** Screaming Frog "Internal: All" CSV export, up to 15 MB. */
+export async function importScreamingFrog(fd: FormData) {
+  const id = str(fd, "website");
+  await guard(id, "analyst");
+  const path = `/seo/w/${id}/technical`;
+  const file = fd.get("file");
+  if (!(file instanceof File) || !file.size) back(path, { error: "Choose the CSV file exported from Screaming Frog (Internal > All)." });
+  if (file.size > 15 * 1024 * 1024) back(path, { error: "The file is larger than 15 MB. Export Internal > HTML only, or crawl fewer URLs." });
+  try {
+    await importCrawlExport(id, await file.text(), file.name);
+  } catch (err) {
+    back(path, { error: err instanceof Error ? err.message.slice(0, 200) : "Import failed." });
+  }
+  back(path, { saved: "1" });
 }

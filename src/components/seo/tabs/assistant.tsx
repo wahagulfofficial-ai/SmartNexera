@@ -1,6 +1,6 @@
 import type { TabProps } from "@/lib/seo/tabs";
 import { SeoChat } from "../chat";
-import { ApprovalList, type ApprovalRow } from "../approvals";
+import { ApprovalList, ChangeHistory, loadPeople, type ApprovalRow } from "../approvals";
 import Link from "next/link";
 
 export async function AssistantTab({ ctx }: TabProps) {
@@ -17,15 +17,18 @@ export async function AssistantTab({ ctx }: TabProps) {
 export async function SiteApprovalsTab({ ctx, sp }: TabProps) {
   const { supabase, site } = ctx;
   const status = typeof sp.status === "string" ? sp.status : "pending";
-  const { data } = await supabase.from("seo_approvals").select("*").eq("website_id", site.id).eq("status", status).order("created_at", { ascending: false }).limit(100);
+  const q = supabase.from("seo_approvals").select("*").eq("website_id", site.id).order("created_at", { ascending: false });
+  const [{ data }, people] = await Promise.all([status === "history" ? q.limit(500) : q.eq("status", status).limit(100), loadPeople(supabase, [site.org_id])]);
   return (
     <>
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
-        {["pending", "approved", "applied", "rejected", "rolled_back"].map((s) => (
-          <Link key={s} href={`/seo/w/${site.id}/approvals?status=${s}`} className={`rounded-full border px-3 py-1 capitalize ${s === status ? "border-cyan/50 text-cyan" : "border-white/10 text-slate-400"}`}>{s.replace("_", " ")}</Link>
+        {["pending", "approved", "applied", "rejected", "rolled_back", "history"].map((s) => (
+          <Link key={s} href={`/seo/w/${site.id}/approvals?status=${s}`} className={`rounded-full border px-3 py-1 capitalize ${s === status ? "border-cyan/50 text-cyan" : "border-white/10 text-slate-400"}`}>{s === "history" ? "Change history" : s.replace("_", " ")}</Link>
         ))}
       </div>
-      <ApprovalList rows={(data ?? []) as ApprovalRow[]} back={`/seo/w/${site.id}/approvals`} />
+      {status === "history"
+        ? <ChangeHistory rows={(data ?? []) as ApprovalRow[]} people={people} />
+        : <ApprovalList rows={(data ?? []) as ApprovalRow[]} people={people} back={`/seo/w/${site.id}/approvals`} />}
     </>
   );
 }

@@ -206,7 +206,7 @@ export async function suggestPageChanges(ctx: WebsiteContext, page: { url: strin
 /* -------------------------- Competitor analysis -------------------------- */
 
 /** Reads one public homepage, its robots.txt and sitemap (respecting robots.txt). */
-async function observeSite(url: string) {
+export async function observeSite(url: string) {
   const origin = new URL(url).origin;
   const robotsRes = await fetchUrl(`${origin}/robots.txt`, { maxBytes: 200_000 });
   const robots = parseRobots(robotsRes.status === 200 ? robotsRes.body : "", BOT_TOKEN, robotsRes.status === 200);

@@ -101,6 +101,11 @@ create table if not exists public.seo_website_settings (
   daily_enabled boolean not null default true,
   weekly_enabled boolean not null default true,
   monthly_enabled boolean not null default true,
+  -- Per-website schedule: weekday for weekly jobs (0 = Sunday, UTC), day of month for monthly jobs,
+  -- and individual tasks the owner switched off.
+  weekly_day smallint not null default 1 check (weekly_day between 0 and 6),
+  monthly_day smallint not null default 1 check (monthly_day between 1 and 28),
+  disabled_tasks text[] not null default '{}',
   traffic_drop_pct integer not null default 30 check (traffic_drop_pct between 5 and 90),
   notify_email text,
   notify_in_app boolean not null default true,
@@ -413,6 +418,21 @@ create table if not exists public.seo_ga_snapshots (
 );
 create index if not exists seo_ga_site_idx on public.seo_ga_snapshots(website_id, fetched_at desc);
 
+-- Data from optional sources: Business Profile, Bing Webmaster Tools, Ahrefs, SEMrush, Moz
+-- (official APIs with the website's own key) and Screaming Frog CSV imports. Third-party
+-- metrics are estimates; each row records its provider and fetch time.
+create table if not exists public.seo_provider_snapshots (
+  id bigint generated always as identity primary key,
+  org_id uuid not null references public.seo_organizations(id) on delete cascade,
+  website_id uuid not null references public.seo_websites(id) on delete cascade,
+  provider text not null check (provider in ('gbp', 'bing', 'ahrefs', 'semrush', 'moz', 'screaming_frog')),
+  kind text not null check (kind in ('business_profile', 'webmaster', 'domain_metrics', 'crawl_import')),
+  target text,
+  data jsonb not null default '{}'::jsonb,
+  fetched_at timestamptz not null default now()
+);
+create index if not exists seo_provider_snap_idx on public.seo_provider_snapshots(website_id, provider, fetched_at desc);
+
 /* ------------------------------------------------------------------ */
 /* Security                                                           */
 /* ------------------------------------------------------------------ */
@@ -459,6 +479,7 @@ create table if not exists public.seo_automation_runs (
   task text not null,
   status text not null check (status in ('ok', 'warning', 'failed', 'skipped')),
   detail text,
+  data jsonb, -- structured results (ranking movers, content performance, technical checks)
   started_at timestamptz not null default now(),
   finished_at timestamptz
 );
@@ -494,6 +515,10 @@ create table if not exists public.seo_approvals (
   decision_note text,
   applied_by uuid references auth.users(id),
   applied_at timestamptz,
+  applied_via text, -- 'manual' (a person changed the website) or 'search_console' (sitemap submitted by the platform)
+  rolled_back_by uuid references auth.users(id),
+  rolled_back_at timestamptz,
+  rollback_note text,
   created_at timestamptz not null default now(),
   -- High-impact changes always need a named person's decision.
   constraint seo_high_risk_needs_person check (
@@ -724,7 +749,7 @@ declare t text;
 begin
   foreach t in array array['seo_website_settings', 'seo_website_access', 'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages',
                            'seo_issues', 'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors',
-                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
+                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_chat_messages']
   loop
@@ -749,6 +774,10 @@ begin
   new.decided_at := null;
   new.applied_by := null;
   new.applied_at := null;
+  new.applied_via := null;
+  new.rolled_back_by := null;
+  new.rolled_back_at := null;
+  new.rollback_note := null;
   new.auto_approved := false;
   select * into s from public.seo_website_settings where website_id = new.website_id;
   if s.mode = 'controlled' and new.risk = 'low' and not public.seo_is_high_risk(new.change_type)
@@ -836,9 +865,10 @@ begin
    where id = p_id;
 end $$;
 
--- Records that an approved change was applied on the website (by a person,
--- or a connected CMS in a later phase), or rolled back to the "before" value.
-create or replace function public.seo_mark_approval(p_id uuid, p_state text, p_note text default null)
+-- Records that an approved change was applied on the website (by a person, or by the
+-- platform for Search Console sitemap submissions), or rolled back to the "before" value.
+-- Who applied it and who rolled it back are both kept, with timestamps.
+create or replace function public.seo_mark_approval(p_id uuid, p_state text, p_note text default null, p_via text default 'manual')
 returns void language plpgsql security definer set search_path = public as $$
 declare a public.seo_approvals;
 begin
@@ -847,11 +877,19 @@ begin
   if p_state = 'applied' and a.status <> 'approved' then raise exception 'not_approved'; end if;
   if p_state = 'rolled_back' and a.status <> 'applied' then raise exception 'not_applied'; end if;
   if p_state not in ('applied', 'rolled_back') then raise exception 'invalid_state'; end if;
+  if p_via not in ('manual', 'search_console') then raise exception 'invalid_state'; end if;
   if p_state = 'applied' and public.seo_is_high_risk(a.change_type) and a.decided_by is null then raise exception 'needs_person'; end if;
-  update public.seo_approvals
-     set status = p_state, applied_by = auth.uid(), applied_at = now(),
-         decision_note = coalesce(nullif(trim(coalesce(p_note, '')), ''), decision_note)
-   where id = p_id;
+  if p_state = 'applied' then
+    update public.seo_approvals
+       set status = 'applied', applied_by = auth.uid(), applied_at = now(), applied_via = p_via,
+           decision_note = coalesce(nullif(trim(coalesce(p_note, '')), ''), decision_note)
+     where id = p_id;
+  else
+    update public.seo_approvals
+       set status = 'rolled_back', rolled_back_by = auth.uid(), rolled_back_at = now(),
+           rollback_note = nullif(trim(coalesce(p_note, '')), '')
+     where id = p_id;
+  end if;
 end $$;
 
 revoke all on function public.seo_create_organization(text, text) from public;
@@ -859,13 +897,13 @@ revoke all on function public.seo_add_member(uuid, text, text, text) from public
 revoke all on function public.seo_update_member(uuid, text, text) from public;
 revoke all on function public.seo_set_website_access(uuid, uuid, boolean) from public;
 revoke all on function public.seo_decide_approval(uuid, text, text) from public;
-revoke all on function public.seo_mark_approval(uuid, text, text) from public;
+revoke all on function public.seo_mark_approval(uuid, text, text, text) from public;
 grant execute on function public.seo_create_organization(text, text) to authenticated;
 grant execute on function public.seo_add_member(uuid, text, text, text) to authenticated;
 grant execute on function public.seo_update_member(uuid, text, text) to authenticated;
 grant execute on function public.seo_set_website_access(uuid, uuid, boolean) to authenticated;
 grant execute on function public.seo_decide_approval(uuid, text, text) to authenticated;
-grant execute on function public.seo_mark_approval(uuid, text, text) to authenticated;
+grant execute on function public.seo_mark_approval(uuid, text, text, text) to authenticated;
 
 /* ------------------------------------------------------------------ */
 /* Row Level Security                                                 */
@@ -877,7 +915,7 @@ begin
   foreach t in array array['seo_organizations', 'seo_members', 'seo_websites', 'seo_website_access', 'seo_website_settings',
                            'seo_integrations', 'seo_credentials', 'seo_audits', 'seo_pages', 'seo_issues',
                            'seo_performance_snapshots', 'seo_keywords', 'seo_keyword_rankings', 'seo_competitors',
-                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_security_audits',
+                           'seo_content', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_security_audits',
                            'seo_security_alerts', 'seo_automation_runs', 'seo_approvals', 'seo_strategies', 'seo_reports',
                            'seo_notifications', 'seo_chat_messages', 'seo_activity_log']
   loop
@@ -923,7 +961,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['seo_integrations', 'seo_audits', 'seo_pages', 'seo_issues', 'seo_performance_snapshots',
-                           'seo_keyword_rankings', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_automation_runs',
+                           'seo_keyword_rankings', 'seo_gsc_snapshots', 'seo_ga_snapshots', 'seo_provider_snapshots', 'seo_automation_runs',
                            'seo_strategies', 'seo_approvals', 'seo_content', 'seo_keywords', 'seo_competitors', 'seo_backlinks', 'seo_link_opportunities', 'seo_locations', 'seo_citations']
   loop
     execute format('create policy "view %s" on public.%I for select to authenticated using (public.seo_can(website_id, ''view''))', t, t);

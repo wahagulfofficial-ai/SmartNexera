@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getServerClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/rate-limit";
-import { checkBacklinks, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle } from "@/lib/seo/jobs";
+import { checkBacklinks, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle, syncProviders } from "@/lib/seo/jobs";
 import { hostOf, profileAnalysis } from "@/lib/seo/backlinks";
 import { brandTerms } from "@/lib/seo/keywords";
 import { analyzeCompetitor, CONTENT_TYPE_GUIDE, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestLinkOpportunities, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
@@ -14,7 +14,7 @@ export const maxDuration = 300;
 
 const body = z.object({
   websiteId: z.string().uuid(),
-  job: z.enum(["seo_audit", "security_audit", "pagespeed", "google_sync", "strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "report", "backlink_check", "link_opportunities"]),
+  job: z.enum(["seo_audit", "security_audit", "pagespeed", "google_sync", "strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "report", "backlink_check", "link_opportunities", "provider_sync"]),
   params: z.record(z.string(), z.string().max(4000)).default({}),
 });
 
@@ -22,7 +22,7 @@ const body = z.object({
 const CAP: Record<z.infer<typeof body>["job"], "manage" | "analyst" | "content"> = {
   seo_audit: "manage", security_audit: "manage", pagespeed: "manage", google_sync: "manage", strategy: "manage",
   content_brief: "content", keyword_ideas: "analyst", page_suggestions: "content", competitor: "analyst", report: "manage",
-  backlink_check: "analyst", link_opportunities: "analyst",
+  backlink_check: "analyst", link_opportunities: "analyst", provider_sync: "manage",
 };
 const AI_JOBS = new Set(["strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "link_opportunities"]);
 
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
         break;
       case "google_sync": {
         const r = await syncGoogle(websiteId);
-        message = !r.gsc && !r.ga4 ? "Choose a Search Console or Analytics property first." : `Google data refreshed.${r.alerts.length ? " " + r.alerts.join(" ") : ""}`;
+        message = !r.gsc && !r.ga4 && !r.gbp ? "Choose a Search Console or Analytics property first." : `Google data refreshed.${r.alerts.length ? " " + r.alerts.join(" ") : ""}`;
         break;
       }
       case "strategy": {
@@ -115,6 +115,11 @@ export async function POST(request: Request) {
           if (error) throw error;
         }
         message = `${suggestions.length} change(s) sent for approval.`;
+        break;
+      }
+      case "provider_sync": {
+        const r = await syncProviders(websiteId);
+        message = !r.done.length && !r.errors.length ? "No optional data source is connected." : [r.done.length ? `Refreshed: ${r.done.join(", ")}.` : "", ...r.errors].filter(Boolean).join(" ");
         break;
       }
       case "backlink_check": {

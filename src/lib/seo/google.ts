@@ -1,6 +1,7 @@
 import "server-only";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { getServiceClient } from "@/lib/supabase/admin";
+import { GBP_METRICS, parseGbpPerformance, parseGbpReviews } from "./providers";
 
 /**
  * Official Google APIs: Search Console (webmasters v3), Analytics Data API
@@ -14,6 +15,29 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/analytics.readonly",
 ];
 
+/**
+ * Google Business Profile APIs need Google's approval of the Cloud project. Only
+ * once approved (GOOGLE_GBP_ENABLED=true) is the business.manage scope requested;
+ * the platform only reads (performance and reviews) and never edits the profile.
+ */
+export const isGbpEnabled = () => process.env.GOOGLE_GBP_ENABLED === "true";
+export const GBP_SCOPE = "https://www.googleapis.com/auth/business.manage";
+/**
+ * Submitting approved sitemaps needs Search Console's write scope. It is only requested
+ * when GOOGLE_SITEMAP_SUBMIT=true, and it is only used for approved sitemap changes.
+ */
+export const isSitemapSubmitEnabled = () => process.env.GOOGLE_SITEMAP_SUBMIT === "true";
+export const GSC_WRITE_SCOPE = "https://www.googleapis.com/auth/webmasters";
+export const googleScopes = () => [...GOOGLE_SCOPES, ...(isGbpEnabled() ? [GBP_SCOPE] : []), ...(isSitemapSubmitEnabled() ? [GSC_WRITE_SCOPE] : [])];
+
+/** Whether the stored Google grant for this website includes a scope (exact match). */
+export async function hasGoogleScope(websiteId: string, scope: string) {
+  const db = getServiceClient();
+  if (!db) return false;
+  const { data } = await db.from("seo_credentials").select("scopes").eq("website_id", websiteId).eq("provider", "google").maybeSingle();
+  return (data?.scopes ?? "").split(/\s+/).includes(scope);
+}
+
 export const isGoogleConfigured = () => Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET);
 
 export function googleRedirectUri(origin: string) {
@@ -25,7 +49,7 @@ export function googleAuthUrl(origin: string, state: string) {
     client_id: process.env.GOOGLE_OAUTH_CLIENT_ID ?? "",
     redirect_uri: googleRedirectUri(origin),
     response_type: "code",
-    scope: GOOGLE_SCOPES.join(" "),
+    scope: googleScopes().join(" "),
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
@@ -199,6 +223,17 @@ export async function listGscSitemaps(token: string, property: string): Promise<
   return parseSitemaps(j);
 }
 
+/** Submits (PUT) or removes (DELETE) a sitemap in Search Console. Used only for approved changes. */
+export async function setGscSitemap(token: string, property: string, sitemapUrl: string, action: "submit" | "remove") {
+  const res = await fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/sitemaps/${encodeURIComponent(sitemapUrl)}`, {
+    method: action === "submit" ? "PUT" : "DELETE", headers: { authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+    throw new Error(`Search Console ${res.status}: ${j.error?.message ?? "error"}`);
+  }
+}
+
 /* --------------------------- URL Inspection --------------------------- */
 
 export type IndexStatus = {
@@ -333,4 +368,45 @@ export function findCannibalization(rows: GscRow[], minShare = 0.15, minImpressi
     if (strong.length >= 2) out.push({ query, impressions: total, pages: strong.map((r) => ({ page: r.keys[1], impressions: r.impressions, position: Math.round(r.position * 10) / 10, clicks: r.clicks })).sort((a, b) => b.impressions - a.impressions) });
   }
   return out.sort((a, b) => b.impressions - a.impressions);
+}
+
+/* ----------------------- Google Business Profile ----------------------- */
+
+export type GbpLocation = { name: string; account: string; title: string; address: string; website: string | null };
+
+/** Locations the connected account can manage (Account Management + Business Information APIs). */
+export async function listGbpLocations(token: string): Promise<GbpLocation[]> {
+  const acc = await gget<{ accounts?: { name: string; accountName?: string }[] }>(token, "https://mybusinessaccountmanagement.googleapis.com/v1/accounts?pageSize=20");
+  const out: GbpLocation[] = [];
+  for (const a of acc.accounts ?? []) {
+    const j = await gget<{ locations?: { name: string; title?: string; websiteUri?: string; storefrontAddress?: { addressLines?: string[]; locality?: string; regionCode?: string } }[] }>(
+      token, `https://mybusinessbusinessinformation.googleapis.com/v1/${a.name}/locations?readMask=name,title,storefrontAddress,websiteUri&pageSize=100`);
+    for (const l of j.locations ?? []) {
+      const ad = l.storefrontAddress;
+      out.push({ name: l.name, account: a.name, title: l.title ?? l.name, address: [...(ad?.addressLines ?? []), ad?.locality, ad?.regionCode].filter(Boolean).join(", "), website: l.websiteUri ?? null });
+    }
+  }
+  return out;
+}
+
+/** Daily performance totals for a location over the last `days` days (Business Profile Performance API). */
+export async function fetchGbpPerformance(token: string, location: string, days = 28) {
+  const end = new Date(Date.now() - 3 * 86400_000); // Google's data lags a few days
+  const start = new Date(end.getTime() - (days - 1) * 86400_000);
+  const qs = new URLSearchParams();
+  for (const [m] of GBP_METRICS) qs.append("dailyMetrics", m);
+  for (const [k, d] of [["start", start], ["end", end]] as const) {
+    qs.set(`dailyRange.${k}_date.year`, String(d.getUTCFullYear()));
+    qs.set(`dailyRange.${k}_date.month`, String(d.getUTCMonth() + 1));
+    qs.set(`dailyRange.${k}_date.day`, String(d.getUTCDate()));
+  }
+  const j = await gget<unknown>(token, `https://businessprofileperformance.googleapis.com/v1/${location}:fetchMultiDailyMetricsTimeSeries?${qs}`);
+  return { start_date: fmtDate(start), end_date: fmtDate(end), totals: parseGbpPerformance(j) };
+}
+
+/** Reviews summary (rating, count, unanswered) for a location (Business Profile reviews API v4). */
+export async function fetchGbpReviews(token: string, account: string, location: string) {
+  const locId = location.split("/").pop();
+  const j = await gget<unknown>(token, `https://mybusiness.googleapis.com/v4/${account}/locations/${locId}/reviews?pageSize=50`);
+  return parseGbpReviews(j);
 }

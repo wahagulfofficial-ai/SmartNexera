@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { detectDrop, findCannibalization, matchGscProperty, totalsFromRows, flattenGa4, parseSitemaps } from "@/lib/seo/google";
 import { parsePsi, cwvRating } from "@/lib/seo/pagespeed";
-import { dueSchedules } from "@/lib/seo/automation";
+import { dueSchedules, taskEnabled, TASK_KEYS, weakPages } from "@/lib/seo/automation";
 import { buildXlsx } from "@/lib/seo/xlsx";
 import { reportToPdf, reportToXlsx } from "@/lib/seo/report-files";
 import { xlsxToText } from "@/lib/workspace/attachments";
@@ -101,6 +101,25 @@ describe("automation schedule", () => {
     expect(dueSchedules(new Date("2026-12-21T03:00:00Z"), all)).toEqual({ daily: true, weekly: true, monthly: false }); // Monday
     expect(dueSchedules(new Date("2027-01-01T03:00:00Z"), all)).toEqual({ daily: true, weekly: false, monthly: true });
     expect(dueSchedules(new Date("2027-01-01T03:00:00Z"), { ...all, monthly_enabled: false }).monthly).toBe(false);
+  });
+  it("follows each website's own weekday and day of month", () => {
+    const custom = { daily_enabled: false, weekly_enabled: true, monthly_enabled: true, weekly_day: 5, monthly_day: 15 };
+    expect(dueSchedules(new Date("2026-12-25T03:00:00Z"), custom)).toEqual({ daily: false, weekly: true, monthly: false }); // Friday
+    expect(dueSchedules(new Date("2026-12-21T03:00:00Z"), custom).weekly).toBe(false);
+    expect(dueSchedules(new Date("2027-01-15T03:00:00Z"), custom).monthly).toBe(true);
+    expect(taskEnabled({ disabled_tasks: ["pagespeed"] }, "pagespeed")).toBe(false);
+    expect(taskEnabled({ disabled_tasks: null }, "pagespeed")).toBe(true);
+    expect(new Set(TASK_KEYS).size).toBe(TASK_KEYS.length);
+  });
+  it("picks the weakest pages for metadata drafts, skipping recent proposals", () => {
+    const pages = [
+      { url: "/ok", title: "A good descriptive page title", meta_description: "x".repeat(120), h1: "H" },
+      { url: "/none", title: null, meta_description: null, h1: null },
+      { url: "/dup1", title: "Same title for both pages", meta_description: "y".repeat(120), h1: "H" },
+      { url: "/dup2", title: "Same title for both pages", meta_description: "z".repeat(120), h1: "H" },
+    ];
+    expect(weakPages(pages, new Set(), 5).map((p) => p.url)).toEqual(["/none", "/dup1", "/dup2"]);
+    expect(weakPages(pages, new Set(["/none"]), 1).map((p) => p.url)).toEqual(["/dup1"]);
   });
   it("computes report periods", () => {
     expect(periodRange("weekly", new Date("2026-12-20T10:00:00Z"))).toEqual({ start: "2026-12-14", end: "2026-12-20" });

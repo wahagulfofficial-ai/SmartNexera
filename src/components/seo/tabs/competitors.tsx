@@ -5,6 +5,7 @@ import { hostOf, linkIntersect, profileAnalysis, withinDays } from "@/lib/seo/ba
 import { brandTerms } from "@/lib/seo/keywords";
 import { COMPETITOR_METRICS, isObserved, type Observed } from "@/lib/seo/competitors";
 import { RunButton } from "../run-button";
+import { ProviderMetricsSection } from "./sources";
 import { Card, Empty, Field, PriorityBadge, SectionTitle, Stat, SubmitButton, Table, Td, inputClass } from "../ui";
 
 type Analysis = { observed: Record<string, unknown> | null; observed_self?: unknown; comparison: string; opportunities: { title: string; priority: string; why: string }[]; fetched_at: string };
@@ -58,8 +59,9 @@ export async function CompetitorsTab({ ctx }: TabProps) {
             <p className="text-xs text-slate-500">Rows above the line are measured from each public homepage, robots.txt and sitemap at the same time, in the same way. Authority, backlink, keyword and traffic rows are third-party estimates entered by your team with their source (marked &quot;est.&quot;); without them they show &quot;Not available&quot;. Competitor rankings and SERP features need a rank-tracking provider and are not shown or guessed.</p>
           </>
         ) : <Empty>Analyze a competitor below to build the side-by-side comparison.</Empty>}
+        <ProviderMetricsSection ctx={ctx} />
         <SectionTitle>Competitors</SectionTitle>
-        <p className="text-sm text-slate-400">Competitors are analyzed separately for {site.name}. The analysis reads the competitor&apos;s public homepage and sitemap (respecting its robots.txt) and compares it with your audit. Organic traffic, rankings, authority and backlink counts need a provider such as Semrush, Ahrefs or Moz (not connected). You can record numbers from such a tool per competitor; they are always labeled as estimates with their source.</p>
+        <p className="text-sm text-slate-400">Competitors are analyzed separately for {site.name}. The analysis reads the competitor&apos;s public homepage and sitemap (respecting its robots.txt) and compares it with your audit. Organic traffic, rankings, authority and backlink counts come from Ahrefs, SEMrush or Moz when you connect one with your own API key in Settings (refreshed weekly), or from numbers you record per competitor. They are always labeled as estimates with their source.</p>
         {!comps?.length ? <Empty>No competitors yet.</Empty> : comps.map((c) => {
           const a = c.analysis as Analysis | null;
           return (

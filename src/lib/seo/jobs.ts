@@ -11,7 +11,9 @@ import { detectTechnology, extractPage } from "./html";
 import { findLinkTo } from "./backlinks";
 import { isAllowed, parseRobots } from "./robots";
 import { BOT_TOKEN, fetchUrl } from "./net";
-import { detectDrop, fetchGaSnapshot, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate, inspectUrls, listGscSitemaps, pickInspectionUrls } from "./google";
+import { detectDrop, fetchGaSnapshot, fetchGbpPerformance, fetchGbpReviews, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate, inspectUrls, listGscSitemaps, pickInspectionUrls } from "./google";
+import { decryptSecret, encryptSecret } from "./crypto";
+import { domainOf, fetchBing, fetchDomainMetrics, parseScreamingFrog, toCompetitorMetrics, PROVIDERS, type KeyProvider } from "./providers";
 
 /**
  * Jobs that write analysis results. They run with the service role, so every
@@ -329,7 +331,10 @@ export async function syncGoogle(id: string, opts: { thresholdPct?: number } = {
   const { data: ints } = await client.from("seo_integrations").select("provider, property_id, status").eq("website_id", id).in("provider", ["gsc", "ga4"]);
   const gsc = ints?.find((i) => i.provider === "gsc" && i.property_id);
   const ga4 = ints?.find((i) => i.provider === "ga4" && i.property_id);
-  if (!gsc && !ga4) return { gsc: false, ga4: false, alerts: [] as string[] };
+  if (!gsc && !ga4) {
+    const gbp = await syncBusinessProfile(w).catch(() => null);
+    return { gsc: false, ga4: false, gbp: Boolean(gbp), alerts: [] as string[] };
+  }
   const token = await googleAccessToken(id);
   const alerts: string[] = [];
   const threshold = opts.thresholdPct ?? 30;
@@ -392,8 +397,100 @@ export async function syncGoogle(id: string, opts: { thresholdPct?: number } = {
       await setIntegration(w, "ga4", "error", { last_error: err instanceof Error ? err.message.slice(0, 300) : "error" });
     }
   }
-  if (alerts.length) await notify(w, "critical", "Significant organic traffic drop", alerts.join("\n"), siteLink(w, "search-console"));
-  return { gsc: Boolean(gsc), ga4: Boolean(ga4), alerts };
+  if (alerts.length) await notify(w, "critical", "Search Console or traffic alert", alerts.join("\n"), siteLink(w, "search-console"));
+  const gbp = await syncBusinessProfile(w).catch(() => null);
+  return { gsc: Boolean(gsc), ga4: Boolean(ga4), gbp: Boolean(gbp), alerts };
+}
+
+/* ----------------------- Google Business Profile ----------------------- */
+
+/** Performance and reviews for the selected location, when Google has approved Business Profile API access. */
+async function syncBusinessProfile(w: WebsiteRow) {
+  const client = db();
+  const { data: i } = await client.from("seo_integrations").select("property_id, status").eq("website_id", w.id).eq("provider", "gbp").maybeSingle();
+  if (!i?.property_id) return null;
+  const [account, location] = i.property_id.split("~");
+  try {
+    const token = await googleAccessToken(w.id);
+    const perf = await fetchGbpPerformance(token, location);
+    const reviews = await fetchGbpReviews(token, account, location).catch((e) => ({ error: e instanceof Error ? e.message : "error" }));
+    await client.from("seo_provider_snapshots").insert({ org_id: w.org_id, website_id: w.id, provider: "gbp", kind: "business_profile", target: location, data: { ...perf, reviews } });
+    await setIntegration(w, "gbp", "connected", { last_sync_at: new Date().toISOString(), last_error: null });
+    if ("unanswered" in reviews && reviews.unanswered > 0) await notify(w, "info", `${reviews.unanswered} Google review(s) without a reply`, "Reply to every review personally. Never create or buy fake reviews.", siteLink(w, "local"));
+    return perf;
+  } catch (err) {
+    await setIntegration(w, "gbp", "error", { last_error: err instanceof Error ? err.message.slice(0, 300) : "error" });
+    throw err;
+  }
+}
+
+/* --------------------------- Third-party SEO data --------------------------- */
+
+export async function saveProviderKey(w: Pick<WebsiteRow, "id" | "org_id">, provider: KeyProvider, key: string) {
+  const { error } = await db().from("seo_credentials").upsert({ website_id: w.id, org_id: w.org_id, provider, ciphertext: encryptSecret(key), updated_at: new Date().toISOString() }, { onConflict: "website_id,provider" });
+  if (error) throw error;
+}
+
+export async function deleteProviderKey(id: string, provider: KeyProvider) {
+  await db().from("seo_credentials").delete().eq("website_id", id).eq("provider", provider);
+}
+
+async function providerKey(id: string, provider: KeyProvider): Promise<string | null> {
+  const { data } = await db().from("seo_credentials").select("ciphertext").eq("website_id", id).eq("provider", provider).maybeSingle();
+  return data ? decryptSecret(data.ciphertext) : null;
+}
+
+/**
+ * Pulls data from each connected provider with the website's own key: Bing traffic, queries and crawl
+ * stats; Ahrefs / SEMrush / Moz domain metrics for the website and its competitors (labeled estimates).
+ */
+export async function syncProviders(id: string, only?: KeyProvider) {
+  const w = await loadWebsite(id);
+  const client = db();
+  const { data: ints } = await client.from("seo_integrations").select("provider, property_id, status").eq("website_id", id).in("provider", ["bing", "ahrefs", "semrush", "moz"]);
+  const done: string[] = [];
+  const errors: string[] = [];
+  for (const i of ints ?? []) {
+    const provider = i.provider as KeyProvider;
+    if (only && provider !== only) continue;
+    if (i.status === "not_connected") continue;
+    const key = await providerKey(id, provider);
+    if (!key) continue;
+    try {
+      if (provider === "bing") {
+        const data = await fetchBing(key, i.property_id || w.url);
+        await client.from("seo_provider_snapshots").insert({ org_id: w.org_id, website_id: id, provider, kind: "webmaster", target: i.property_id || w.url, data });
+        if (data.crawl?.latest && (data.crawl.latest.code_5xx ?? 0) + (data.crawl.latest.errors ?? 0) > 0) await notify(w, "warning", "Bing reports crawl errors", `Latest day: ${data.crawl.latest.errors ?? 0} crawl errors, ${data.crawl.latest.code_5xx ?? 0} server errors.`, siteLink(w, "technical"));
+      } else {
+        const opts = { database: provider === "semrush" ? i.property_id || "us" : undefined };
+        const own = await fetchDomainMetrics(provider, key, domainOf(w.url), opts);
+        await client.from("seo_provider_snapshots").insert({ org_id: w.org_id, website_id: id, provider, kind: "domain_metrics", target: domainOf(w.url), data: own });
+        const { data: comps } = await client.from("seo_competitors").select("id, url").eq("website_id", id).limit(10);
+        for (const c of comps ?? []) {
+          const m = await fetchDomainMetrics(provider, key, domainOf(c.url), opts).catch(() => null);
+          if (!m) continue;
+          await client.from("seo_provider_snapshots").insert({ org_id: w.org_id, website_id: id, provider, kind: "domain_metrics", target: domainOf(c.url), data: m });
+          await client.from("seo_competitors").update({ metrics: toCompetitorMetrics(m), metrics_source: `${m.source}, ${m.fetched_at.slice(0, 10)} (estimate)`, metrics_updated_at: m.fetched_at }).eq("id", c.id);
+        }
+      }
+      await setIntegration(w, provider, "connected", { last_sync_at: new Date().toISOString(), last_error: null });
+      done.push(PROVIDERS[provider].name);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.slice(0, 300) : "error";
+      await setIntegration(w, provider, "error", { last_error: msg });
+      errors.push(`${PROVIDERS[provider].name}: ${msg}`);
+    }
+  }
+  return { done, errors };
+}
+
+/** Stores a Screaming Frog "Internal: All" CSV export as a crawl import with its issues. */
+export async function importCrawlExport(id: string, csv: string, fileName: string) {
+  const w = await loadWebsite(id);
+  const parsed = parseScreamingFrog(csv);
+  await db().from("seo_provider_snapshots").insert({ org_id: w.org_id, website_id: id, provider: "screaming_frog", kind: "crawl_import", target: fileName.slice(0, 200), data: parsed });
+  await setIntegration(w, "screaming_frog", "connected", { last_sync_at: new Date().toISOString(), last_error: null, property_label: `Last import: ${fileName.slice(0, 120)}` });
+  return parsed;
 }
 
 /* ---------------------------- Availability ---------------------------- */

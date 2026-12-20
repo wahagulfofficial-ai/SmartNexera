@@ -7,6 +7,7 @@ import { compareNap, localTerms } from "@/lib/seo/local";
 import { isObserved, type Observed } from "@/lib/seo/competitors";
 import { fmtNum } from "@/lib/seo/context";
 import { countryTargeting, languageCoverage, urlPattern } from "@/lib/seo/international";
+import { BusinessProfileSection } from "./sources";
 
 async function issuesFor(ctx: TabProps["ctx"], agent: string) {
   const { data: audit } = await ctx.supabase.from("seo_audits").select("id").eq("website_id", ctx.site.id).eq("status", "completed").order("started_at", { ascending: false }).limit(1).maybeSingle();
@@ -49,10 +50,11 @@ export async function LocalTab({ ctx }: TabProps) {
         </Card>
         <Card>
           <h2 className="mb-2 font-semibold">Google Business Profile and reviews: {gbp?.status === "connected" ? "Connected" : "NOT CONNECTED"}</h2>
-          <p className="text-sm text-slate-400">Profile insights and review monitoring need Google&apos;s approval of the Business Profile APIs for your Google Cloud project. Until then, nothing here is simulated. Optimization checklist: correct primary category, complete hours and attributes, services, photos, regular posts, and replies to every review. Never create or buy fake reviews; ask real customers.</p>
+          <p className="text-sm text-slate-400">{gbp?.status === "connected" ? "Performance and reviews are read from Google's Business Profile APIs (read-only) at each Google sync." : "Profile insights and review monitoring need Google's approval of the Business Profile APIs for your Google Cloud project (then connect it in Settings). Until then, nothing here is simulated."} Optimization checklist: correct primary category, complete hours and attributes, services, photos, regular posts, and replies to every review. Never create or buy fake reviews; ask real customers.</p>
           {site.gbp_profile_url ? <p className="mt-2 text-sm">Profile: <a href={site.gbp_profile_url} target="_blank" rel="noopener noreferrer" className="text-cyan underline">{site.gbp_profile_url}</a></p> : <p className="mt-2 text-xs text-slate-500">Add your profile link in Settings.</p>}
         </Card>
       </div>
+      <BusinessProfileSection ctx={ctx} />
 
       <SectionTitle>Locations and service areas ({locs.length})</SectionTitle>
       {locs.length ? (
