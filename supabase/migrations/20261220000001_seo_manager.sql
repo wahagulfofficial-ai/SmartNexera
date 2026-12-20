@@ -76,7 +76,7 @@ create table if not exists public.seo_websites (
   is_local_business boolean not null default false,
   -- Owner-entered link to the Google Business Profile (API access needs Google's approval)
   gbp_profile_url text check (gbp_profile_url is null or gbp_profile_url ~ '^https://'),
-  verification_token text not null default encode(gen_random_bytes(16), 'hex'),
+  verification_token text not null default replace(gen_random_uuid()::text, '-', ''),
   verification_method text check (verification_method in ('meta_tag', 'dns_txt', 'search_console')),
   verified_at timestamptz,
   status text not null default 'active' check (status in ('active', 'paused')),
@@ -786,7 +786,7 @@ begin
   if tg_op = 'INSERT' then
     new.verified_at := null;
     new.verification_method := null;
-    new.verification_token := encode(gen_random_bytes(16), 'hex');
+    new.verification_token := replace(gen_random_uuid()::text, '-', '');
     new.created_by := auth.uid();
   else
     new.verified_at := old.verified_at;
