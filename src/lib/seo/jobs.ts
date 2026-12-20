@@ -11,7 +11,7 @@ import { detectTechnology, extractPage } from "./html";
 import { findLinkTo } from "./backlinks";
 import { isAllowed, parseRobots } from "./robots";
 import { BOT_TOKEN, fetchUrl } from "./net";
-import { detectDrop, fetchGaSnapshot, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate, inspectUrls, pickInspectionUrls } from "./google";
+import { detectDrop, fetchGaSnapshot, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate, inspectUrls, listGscSitemaps, pickInspectionUrls } from "./google";
 
 /**
  * Jobs that write analysis results. They run with the service role, so every
@@ -250,7 +250,7 @@ export async function runPerformance(id: string) {
   for (const strategy of ["mobile", "desktop"] as const) {
     try {
       const r = await runPageSpeed(w.url, strategy);
-      await client.from("seo_performance_snapshots").insert({ org_id: w.org_id, website_id: id, url: w.url, strategy, scores: r.scores, lab_metrics: r.lab, field_metrics: r.field });
+      await client.from("seo_performance_snapshots").insert({ org_id: w.org_id, website_id: id, url: w.url, strategy, scores: r.scores, lab_metrics: r.lab, field_metrics: r.field, audits: r.audits });
       out.push(r);
     } catch (err) {
       await setIntegration(w, "psi", "error", { last_error: err instanceof Error ? err.message.slice(0, 300) : "error" });
@@ -344,7 +344,10 @@ export async function syncGoogle(id: string, opts: { thresholdPct?: number } = {
         : { data: [] as { url: string; data: { inSitemap?: boolean } }[] };
       const sitemapPages = (smPages ?? []).filter((p) => (p.data as { inSitemap?: boolean } | null)?.inSitemap).map((p) => p.url);
       const indexStatus = await inspectUrls(token, gsc.property_id!, pickInspectionUrls(w.url, sitemapPages, snap.by_page.map((r) => r.keys[0])));
-      await client.from("seo_gsc_snapshots").insert({ org_id: w.org_id, website_id: id, ...snap, index_status: indexStatus });
+      const sitemaps = await listGscSitemaps(token, gsc.property_id!).catch(() => []);
+      await client.from("seo_gsc_snapshots").insert({ org_id: w.org_id, website_id: id, ...snap, index_status: indexStatus, sitemaps });
+      const smErrors = sitemaps.filter((m) => m.errors > 0);
+      if (smErrors.length) alerts.push(`Search Console reports errors in ${smErrors.length} sitemap(s): ${smErrors.map((m) => m.path).slice(0, 3).join(", ")}.`);
       const notIndexed = indexStatus.filter((s) => s.verdict && s.verdict !== "PASS");
       if (indexStatus.length && indexStatus[0].verdict && indexStatus[0].verdict !== "PASS") alerts.push(`Google reports the homepage is not indexed (${indexStatus[0].coverage ?? indexStatus[0].verdict}).`);
       else if (notIndexed.length >= 3) alerts.push(`${notIndexed.length} inspected pages are not indexed by Google.`);

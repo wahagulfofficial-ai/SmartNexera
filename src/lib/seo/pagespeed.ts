@@ -5,6 +5,7 @@ export type PsiResult = {
   scores: Record<string, number | null>; // performance, accessibility, best-practices, seo (0-100)
   lab: Record<string, number | null>; // lab data from Lighthouse
   field: Record<string, { p75: number | null; category: string | null }> | null; // real-user CrUX data
+  audits: { failed: Record<string, { id: string; title: string }[]>; opportunities: { id: string; title: string; savings_ms: number }[] };
 };
 
 const FIELD_KEYS: Record<string, string> = {
@@ -42,7 +43,22 @@ export function parsePsi(json: Record<string, unknown>, url: string, strategy: "
       field[key] = { p75: key === "cls" && p !== null ? p / 100 : p, category: v.category ?? null };
     }
   }
-  return { url, strategy, scores, lab, field };
+  // Failed checks per category (score below 0.9) and the biggest load-time savings.
+  const lhFull = (json.lighthouseResult ?? {}) as { categories?: Record<string, { auditRefs?: { id: string; weight?: number }[] }>; audits?: Record<string, { title?: string; score?: number | null; scoreDisplayMode?: string; details?: { type?: string; overallSavingsMs?: number } }> };
+  const failed: Record<string, { id: string; title: string }[]> = {};
+  for (const cat of ["accessibility", "best-practices", "seo"]) {
+    failed[cat] = (lhFull.categories?.[cat]?.auditRefs ?? [])
+      .map((r) => ({ id: r.id, a: lhFull.audits?.[r.id] }))
+      .filter((x) => x.a && typeof x.a.score === "number" && x.a.score < 0.9 && !["notApplicable", "manual", "informative"].includes(x.a.scoreDisplayMode ?? ""))
+      .map((x) => ({ id: x.id, title: x.a!.title ?? x.id }))
+      .slice(0, 15);
+  }
+  const opportunities = Object.entries(lhFull.audits ?? {})
+    .filter(([, a]) => a.details?.type === "opportunity" && (a.details.overallSavingsMs ?? 0) >= 100)
+    .map(([id, a]) => ({ id, title: a.title ?? id, savings_ms: Math.round(a.details!.overallSavingsMs!) }))
+    .sort((x, y) => y.savings_ms - x.savings_ms)
+    .slice(0, 8);
+  return { url, strategy, scores, lab, field, audits: { failed, opportunities } };
 }
 
 export async function runPageSpeed(url: string, strategy: "mobile" | "desktop"): Promise<PsiResult> {

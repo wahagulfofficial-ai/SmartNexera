@@ -209,6 +209,8 @@ create table if not exists public.seo_performance_snapshots (
   scores jsonb not null default '{}'::jsonb,
   lab_metrics jsonb not null default '{}'::jsonb,
   field_metrics jsonb,
+  -- Failed Lighthouse audits per category and the largest performance opportunities
+  audits jsonb not null default '{}'::jsonb,
   fetched_at timestamptz not null default now()
 );
 create index if not exists seo_perf_site_idx on public.seo_performance_snapshots(website_id, fetched_at desc);
@@ -389,6 +391,8 @@ create table if not exists public.seo_gsc_snapshots (
   by_query_page jsonb not null default '[]'::jsonb,
   -- Google's index status for selected URLs (URL Inspection API)
   index_status jsonb not null default '[]'::jsonb,
+  -- Sitemaps submitted in Search Console (submitted / indexed counts, errors, warnings)
+  sitemaps jsonb not null default '[]'::jsonb,
   fetched_at timestamptz not null default now()
 );
 create index if not exists seo_gsc_site_idx on public.seo_gsc_snapshots(website_id, fetched_at desc);
@@ -403,6 +407,8 @@ create table if not exists public.seo_ga_snapshots (
   by_landing_page jsonb not null default '[]'::jsonb,
   by_channel jsonb not null default '[]'::jsonb,
   by_date jsonb not null default '[]'::jsonb,
+  totals_all jsonb not null default '{}'::jsonb, -- all channels (total and new users)
+  by_source jsonb not null default '[]'::jsonb, -- source / medium
   fetched_at timestamptz not null default now()
 );
 create index if not exists seo_ga_site_idx on public.seo_ga_snapshots(website_id, fetched_at desc);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
-import { detectDrop, findCannibalization, matchGscProperty, totalsFromRows, flattenGa4 } from "@/lib/seo/google";
+import { detectDrop, findCannibalization, matchGscProperty, totalsFromRows, flattenGa4, parseSitemaps } from "@/lib/seo/google";
 import { parsePsi, cwvRating } from "@/lib/seo/pagespeed";
 import { dueSchedules } from "@/lib/seo/automation";
 import { buildXlsx } from "@/lib/seo/xlsx";
@@ -44,6 +44,18 @@ describe("Search Console helpers", () => {
   });
 });
 
+describe("Search Console sitemaps", () => {
+  it("sums submitted and indexed counts and keeps unknowns as null", () => {
+    const [a, b] = parseSitemaps({ sitemap: [
+      { path: "https://x.test/sitemap.xml", errors: "2", warnings: "0", isPending: false, contents: [{ type: "web", submitted: "120", indexed: "90" }, { type: "image", submitted: "10" }] },
+      { path: "https://x.test/news.xml" },
+    ] });
+    expect(a).toMatchObject({ path: "https://x.test/sitemap.xml", errors: 2, submitted: 130, indexed: 90 });
+    expect(b).toMatchObject({ errors: 0, submitted: null, indexed: null, lastSubmitted: null });
+    expect(parseSitemaps({})).toEqual([]);
+  });
+});
+
 describe("PageSpeed Insights", () => {
   it("separates lab and field data", () => {
     const r = parsePsi({
@@ -57,6 +69,24 @@ describe("PageSpeed Insights", () => {
     expect(r.field?.lcp_ms.p75).toBe(2600);
     expect(r.field?.cls.p75).toBe(0.05);
     expect(parsePsi({}, "u", "desktop").field).toBeNull();
+  });
+  it("lists failed checks per category and load-time opportunities", () => {
+    const r = parsePsi({
+      lighthouseResult: {
+        categories: { accessibility: { score: 0.8, auditRefs: [{ id: "image-alt" }, { id: "color-contrast" }, { id: "manual-check" }] }, seo: { score: 1, auditRefs: [{ id: "meta-description" }] } },
+        audits: {
+          "image-alt": { title: "Images have alt text", score: 0 },
+          "color-contrast": { title: "Contrast", score: 1 },
+          "manual-check": { title: "Manual", score: 0, scoreDisplayMode: "manual" },
+          "meta-description": { title: "Has meta description", score: 1 },
+          "render-blocking-resources": { title: "Remove render-blocking", details: { type: "opportunity", overallSavingsMs: 640.2 } },
+          "tiny": { title: "Tiny", details: { type: "opportunity", overallSavingsMs: 40 } },
+        },
+      },
+    }, "https://x.test", "mobile");
+    expect(r.audits.failed.accessibility).toEqual([{ id: "image-alt", title: "Images have alt text" }]);
+    expect(r.audits.failed.seo).toEqual([]);
+    expect(r.audits.opportunities).toEqual([{ id: "render-blocking-resources", title: "Remove render-blocking", savings_ms: 640 }]);
   });
   it("uses Google's Core Web Vitals thresholds", () => {
     expect(cwvRating("lcp_ms", 2500)).toBe("Good");

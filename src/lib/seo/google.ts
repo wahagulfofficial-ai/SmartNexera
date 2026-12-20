@@ -178,6 +178,27 @@ export async function fetchGscSnapshot(token: string, property: string, days = 2
   return { start_date: base.startDate, end_date: base.endDate, totals: totalsFromRows(byDate), by_date: byDate, by_query: byQuery, by_page: byPage, by_country: byCountry, by_device: byDevice, by_appearance: byAppearance, by_query_page: byQueryPage };
 }
 
+/* ------------------------------ Sitemaps ------------------------------ */
+
+export type GscSitemap = { path: string; lastSubmitted: string | null; lastDownloaded: string | null; isPending: boolean; errors: number; warnings: number; submitted: number | null; indexed: number | null };
+
+export function parseSitemaps(j: { sitemap?: Record<string, unknown>[] }): GscSitemap[] {
+  return (j.sitemap ?? []).map((s) => {
+    const contents = (s.contents as { submitted?: string; indexed?: string }[] | undefined) ?? [];
+    const sum = (k: "submitted" | "indexed") => (contents.some((c) => c[k] !== undefined) ? contents.reduce((n, c) => n + Number(c[k] ?? 0), 0) : null);
+    return {
+      path: String(s.path ?? ""), lastSubmitted: (s.lastSubmitted as string) ?? null, lastDownloaded: (s.lastDownloaded as string) ?? null,
+      isPending: Boolean(s.isPending), errors: Number(s.errors ?? 0), warnings: Number(s.warnings ?? 0), submitted: sum("submitted"), indexed: sum("indexed"),
+    };
+  });
+}
+
+/** Sitemaps known to Search Console for the property (official API, read-only). */
+export async function listGscSitemaps(token: string, property: string): Promise<GscSitemap[]> {
+  const j = await gget<{ sitemap?: Record<string, unknown>[] }>(token, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/sitemaps`);
+  return parseSitemaps(j);
+}
+
 /* --------------------------- URL Inspection --------------------------- */
 
 export type IndexStatus = {
@@ -255,7 +276,7 @@ export function flattenGa4(r: Ga4Report) {
   });
 }
 
-const GA_METRICS = ["sessions", "totalUsers", "engagedSessions", "engagementRate", "keyEvents", "totalRevenue"].map((name) => ({ name }));
+const GA_METRICS = ["sessions", "totalUsers", "newUsers", "engagedSessions", "engagementRate", "averageSessionDuration", "keyEvents", "totalRevenue"].map((name) => ({ name }));
 const ORGANIC = { filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { value: "Organic Search" } } };
 
 export async function fetchGaSnapshot(token: string, property: string, days = 28) {
@@ -263,11 +284,13 @@ export async function fetchGaSnapshot(token: string, property: string, days = 28
   const start = new Date(end.getTime() - (days - 1) * 86_400_000);
   const dateRanges = [{ startDate: fmtDate(start), endDate: fmtDate(end) }];
   const run = (body: Record<string, unknown>) => gget<Ga4Report>(token, `https://analyticsdata.googleapis.com/v1beta/${property}:runReport`, { method: "POST", body: JSON.stringify({ dateRanges, ...body }) });
-  const [totals, landing, channel, byDate] = await Promise.all([
+  const [totals, landing, channel, byDate, totalsAll, bySource] = await Promise.all([
     run({ metrics: GA_METRICS, dimensionFilter: ORGANIC }),
     run({ dimensions: [{ name: "landingPage" }], metrics: GA_METRICS, dimensionFilter: ORGANIC, limit: 100, orderBys: [{ metric: { metricName: "sessions" }, desc: true }] }),
     run({ dimensions: [{ name: "sessionDefaultChannelGroup" }], metrics: GA_METRICS, limit: 20 }),
     run({ dimensions: [{ name: "date" }], metrics: GA_METRICS, dimensionFilter: ORGANIC, limit: 100, orderBys: [{ dimension: { dimensionName: "date" } }] }),
+    run({ metrics: GA_METRICS }),
+    run({ dimensions: [{ name: "sessionSourceMedium" }], metrics: GA_METRICS, limit: 25, orderBys: [{ metric: { metricName: "sessions" }, desc: true }] }),
   ]);
   return {
     start_date: dateRanges[0].startDate,
@@ -276,6 +299,8 @@ export async function fetchGaSnapshot(token: string, property: string, days = 28
     by_landing_page: flattenGa4(landing),
     by_channel: flattenGa4(channel),
     by_date: flattenGa4(byDate),
+    totals_all: flattenGa4(totalsAll)[0] ?? {},
+    by_source: flattenGa4(bySource),
   };
 }
 

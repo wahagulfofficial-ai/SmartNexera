@@ -159,7 +159,16 @@ export async function TechnicalTab({ ctx }: TabProps) {
                   <p className="text-xs uppercase text-slate-500">Real users (Chrome UX Report, 28 days)</p>
                   {field ? <ul>{(["lcp_ms", "inp_ms", "cls"] as const).map((k) => <li key={k}>{k.replace("_ms", "").toUpperCase()}: {field[k]?.p75 ?? "—"}{k !== "cls" ? " ms" : ""} · <span className="text-slate-400">{cwvRating(k, field[k]?.p75 ?? null) ?? "no data"}</span></li>)}</ul> : <p className="text-slate-400">Not enough real-user data for this URL.</p>}
                   <p className="mt-2 text-xs uppercase text-slate-500">Lab test (Lighthouse)</p>
-                  <p>LCP {lab.lcp_ms ?? "—"} ms · CLS {lab.cls ?? "—"} · TBT {lab.tbt_ms ?? "—"} ms</p>
+                  <p>LCP {lab.lcp_ms ?? "—"} ms · CLS {lab.cls ?? "—"} · TBT {lab.tbt_ms ?? "—"} ms · FCP {lab.fcp_ms ?? "—"} ms</p>
+                  {(() => {
+                    const au = (p.audits ?? {}) as { failed?: Record<string, { id: string; title: string }[]>; opportunities?: { id: string; title: string; savings_ms: number }[] };
+                    return (
+                      <>
+                        {au.opportunities?.length ? <details className="mt-2"><summary className="cursor-pointer text-xs text-slate-400">Biggest speed opportunities</summary><ul className="mt-1 space-y-0.5 text-xs">{au.opportunities.map((o) => <li key={o.id}>{o.title} <span className="text-slate-500">· save ~{fmtNum(o.savings_ms)} ms</span></li>)}</ul></details> : null}
+                        {Object.entries(au.failed ?? {}).filter(([, l]) => l.length).map(([cat, l]) => <details key={cat} className="mt-1"><summary className="cursor-pointer text-xs capitalize text-slate-400">Failed {cat.replace("-", " ")} checks ({l.length})</summary><ul className="mt-1 space-y-0.5 text-xs">{l.map((x) => <li key={x.id}>{x.title}</li>)}</ul></details>)}
+                      </>
+                    );
+                  })()}
                 </div>
                 <Source>Google PageSpeed Insights API · {fmtDateTime(p.fetched_at)}</Source>
               </Card>
