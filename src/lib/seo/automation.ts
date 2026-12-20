@@ -1,6 +1,6 @@
 import "server-only";
 import { getServiceClient } from "@/lib/supabase/admin";
-import { checkAvailability, checkBacklinks, notify, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle, syncProviders } from "./jobs";
+import { checkAvailability, checkBacklinks, notify, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle, syncProviders, syncRepoSecurity } from "./jobs";
 import { buildSecurityReport, buildSeoReport, type ReportPeriod } from "./report";
 import { fetchUrl } from "./net";
 import { extractPage } from "./html";
@@ -22,7 +22,8 @@ export const AUTOMATION_TASKS: { key: string; schedule: Schedule; label: string;
   { key: "availability", schedule: "daily", label: "Website availability" },
   { key: "technical_check", schedule: "daily", label: "Critical technical errors (homepage, noindex, robots.txt, sitemap, key pages)", needs: "verified" },
   { key: "google_data", schedule: "daily", label: "Search Console changes, traffic drops and indexing problems", needs: "Google" },
-  { key: "security_quick_check", schedule: "daily", label: "Critical security alerts", needs: "verified" },
+  { key: "security_quick_check", schedule: "daily", label: "Critical security alerts, SSL expiry and unexpected changes", needs: "verified" },
+  { key: "repo_security", schedule: "daily", label: "Exposed secrets and dependency alerts in the authorized repository", needs: "GitHub" },
   { key: "alerts_summary", schedule: "daily", label: "Notification summary of the day's warnings" },
   { key: "keyword_rankings", schedule: "weekly", label: "Keyword ranking report (position movers)", needs: "Search Console" },
   { key: "competitor_monitoring", schedule: "weekly", label: "Competitor monitoring (public pages, provider metrics)" },
@@ -212,6 +213,11 @@ export async function runAutomationForSite(siteId: string, now: Date, budgetMs: 
       const r = await runSecurityAudit(site.id, "daily", true);
       return `score ${r.score}, ${r.newAlerts} new alert(s)${r.newAlerts ? " (critical ones are emailed)" : ""}`;
     }));
+    await run("daily", "repo_security", async () => {
+      const r = await syncRepoSecurity(site.id);
+      if (!r) return "skipped: no GitHub repository connected";
+      return { detail: `${r.secrets ? `${r.secrets.open} open secret alert(s)` : "secret scanning not available"}; ${r.dependencies ? `${r.dependencies.open} open Dependabot alert(s)` : "Dependabot not available"}`, status: r.secrets?.open || r.dependencies?.bySeverity.critical ? "warning" : "ok" };
+    });
   }
 
   if (due.weekly) {

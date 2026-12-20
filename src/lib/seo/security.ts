@@ -1,4 +1,5 @@
 import tls from "node:tls";
+import { createHash } from "node:crypto";
 import { assertPublicHost, fetchUrl, type NetOptions } from "./net";
 import type { Priority } from "./types";
 
@@ -136,6 +137,168 @@ export function scanSecrets(text: string, source: string): SecurityFinding[] {
   return out;
 }
 
+/** Secret-looking variables shipped to the browser, and hard-coded credentials in public code. */
+export function scanInsecureConfig(text: string, source: string): SecurityFinding[] {
+  const out: SecurityFinding[] = [];
+  const envs = [...new Set([...text.matchAll(/\b(?:NEXT_PUBLIC|VITE|REACT_APP|NUXT_PUBLIC|GATSBY|EXPO_PUBLIC)_[A-Z0-9_]*(?:SECRET|PRIVATE|PASSWORD|SERVICE_ROLE|ADMIN_KEY)[A-Z0-9_]*\b/g)].map((m) => m[0]))];
+  if (envs.length) out.push({ code: "insecure_public_env", title: "Secret-looking environment variable exposed to the browser", severity: "high", component: source,
+    evidence: envs.slice(0, 5).join(", "), remediation: "Variables with a public prefix (NEXT_PUBLIC_, VITE_, REACT_APP_…) are bundled into frontend code. Rename them without the prefix, read them only on the server, and rotate the values." });
+  const creds = [...text.matchAll(/["'](?:password|passwd|db_?pass(?:word)?|admin_?pass(?:word)?)["']\s*:\s*["']([^"'\s]{6,})["']/gi)].map((m) => m[1]).filter((v) => !/^(\*+|password|changeme|your[-_ ]?password|\{\{.*\}\})$/i.test(v));
+  if (creds.length) out.push({ code: "hardcoded_credentials", title: "Hard-coded password in public code", severity: "critical", component: source,
+    evidence: `${creds.length} value(s): ${creds.slice(0, 2).map(redact).join(", ")}`, remediation: "Remove the password from frontend code, change it everywhere it is used, and keep credentials only in server-side environment variables or a vault." });
+  return out;
+}
+
+/** Password forms on insecure pages or posting to http://, and off-site JavaScript / meta-refresh redirects. */
+export function scanPageRisks(html: string, pageUrl: string): SecurityFinding[] {
+  const out: SecurityFinding[] = [];
+  const host = new URL(pageUrl).hostname.replace(/^www\./, "");
+  const hasPassword = /<input[^>]+type=["']?password/i.test(html);
+  if (hasPassword && pageUrl.startsWith("http://")) out.push({ code: "password_over_http", title: "Password field on a page without HTTPS", severity: "critical", component: "Authentication", evidence: pageUrl, remediation: "Serve every page with a login form over HTTPS only." });
+  const httpAction = [...html.matchAll(/<form[^>]+action=["'](http:\/\/[^"']+)["']/gi)].map((m) => m[1]);
+  if (hasPassword && httpAction.length) out.push({ code: "form_posts_http", title: "Login form submits over unencrypted HTTP", severity: "high", component: "Authentication", evidence: httpAction.slice(0, 2).join(", "), remediation: "Point form actions to https:// URLs." });
+  const targets = [
+    ...[...html.matchAll(/(?:window\.|document\.|top\.)?location(?:\.href)?\s*=\s*["'](https?:\/\/[^"']+)["']/gi)].map((m) => m[1]),
+    ...[...html.matchAll(/location\.(?:replace|assign)\(\s*["'](https?:\/\/[^"']+)["']/gi)].map((m) => m[1]),
+    ...[...html.matchAll(/<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'>\s]+)/gi)].map((m) => m[1]),
+  ];
+  const offsite = [...new Set(targets.filter((t) => { try { return new URL(t, pageUrl).hostname.replace(/^www\./, "") !== host; } catch { return false; } }))];
+  if (offsite.length) out.push({ code: "script_redirect", title: "Page sends visitors to another domain (script or meta refresh)", severity: "high", component: "Redirects", evidence: offsite.slice(0, 3).join(", "), remediation: "Confirm every redirect is yours. Unknown redirects in page code are a common sign of injected malware: compare with your theme or repository and remove them." });
+  return out;
+}
+
+/* --------------------------- Components --------------------------- */
+
+export type Component = { name: string; version: string; ecosystem: "npm" | "wordpress-core" | "wordpress-plugin" | "wordpress-theme"; source: string };
+
+const LIBS: [string, RegExp][] = [
+  ["jquery", /jquery[.-](\d+\.\d+\.\d+)(?:\.min)?\.js|jquery(?:\.min)?\.js\?ver=(\d+\.\d+\.\d+)|jquery@(\d+\.\d+\.\d+)|jquery\/(\d+\.\d+\.\d+)\/jquery/i],
+  ["bootstrap", /bootstrap[.-](\d+\.\d+\.\d+)(?:\.min)?\.js|bootstrap@(\d+\.\d+\.\d+)|bootstrap\/(\d+\.\d+\.\d+)\//i],
+  ["angular", /angular(?:js)?[.-@/](1\.\d+\.\d+)/i],
+  ["lodash", /lodash[.-@/](\d+\.\d+\.\d+)/i],
+  ["moment", /moment[.-@/](\d+\.\d+\.\d+)/i],
+  ["vue", /vue@(\d+\.\d+\.\d+)|vue\/(\d+\.\d+\.\d+)\//i],
+];
+
+/** Versions visible in public HTML: CMS generator, WordPress plugins/themes from asset URLs, and common JavaScript libraries. */
+export function detectComponents(html: string): Component[] {
+  const out: Component[] = [];
+  const gen = html.match(/<meta[^>]+name=["']generator["'][^>]+content=["']WordPress (\d+\.\d+(?:\.\d+)?)["']/i);
+  if (gen) out.push({ name: "wordpress", version: gen[1], ecosystem: "wordpress-core", source: "generator meta tag" });
+  const seen = new Set<string>();
+  for (const m of html.matchAll(/\/wp-content\/(plugins|themes)\/([a-z0-9_-]+)\/[^"'\s]*?\?ver=(\d+(?:\.\d+){1,3})/gi)) {
+    const key = `${m[1]}:${m[2]}`;
+    // ?ver= equal to the WordPress version is the core version, not the plugin's.
+    if (seen.has(key) || (gen && m[3] === gen[1])) continue;
+    seen.add(key);
+    out.push({ name: m[2].toLowerCase(), version: m[3], ecosystem: m[1].toLowerCase() === "plugins" ? "wordpress-plugin" : "wordpress-theme", source: "asset URL ?ver=" });
+  }
+  for (const [name, re] of LIBS) {
+    const m = html.match(re);
+    const v = m?.slice(1).find(Boolean);
+    if (v) out.push({ name, version: v, ecosystem: "npm", source: "script URL" });
+  }
+  return out;
+}
+
+export function versionLt(a: string, b: string) {
+  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? 0, y = pb[i] ?? 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
+
+/** Well-known, published fixes for front-end libraries (used when no vulnerability database answer is available). */
+const KNOWN_FIXED: Record<string, { below: string; note: string; when?: (v: string) => boolean }[]> = {
+  jquery: [{ below: "3.5.0", note: "XSS in htmlPrefilter (CVE-2020-11022, CVE-2020-11023)" }],
+  bootstrap: [{ below: "3.4.1", note: "XSS in data attributes (CVE-2019-8331)", when: (v) => v.startsWith("3.") }, { below: "4.3.1", note: "XSS in tooltip/popover (CVE-2019-8331)", when: (v) => v.startsWith("4.") }],
+  angular: [{ below: "99", note: "AngularJS 1.x reached end of life in January 2022 and gets no security fixes" }],
+  lodash: [{ below: "4.17.21", note: "Command injection and prototype pollution (CVE-2021-23337, CVE-2020-8203)" }],
+  moment: [{ below: "2.29.4", note: "ReDoS in RFC 2822 parsing (CVE-2022-31129)" }],
+};
+
+export function knownVulnerable(c: Component): string | null {
+  for (const r of KNOWN_FIXED[c.name] ?? []) if ((!r.when || r.when(c.version)) && versionLt(c.version, r.below)) return r.note;
+  return null;
+}
+
+/** OSV.dev (open vulnerability database, official free API) for detected npm libraries. */
+export async function osvLookup(components: Component[]): Promise<Record<string, string[]>> {
+  const npm = components.filter((c) => c.ecosystem === "npm");
+  if (!npm.length) return {};
+  const res = await fetch("https://api.osv.dev/v1/querybatch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ queries: npm.map((c) => ({ package: { name: c.name, ecosystem: "npm" }, version: c.version })) }), signal: AbortSignal.timeout(15_000), cache: "no-store" });
+  if (!res.ok) throw new Error(`OSV ${res.status}`);
+  const j = (await res.json()) as { results?: { vulns?: { id: string }[] }[] };
+  return Object.fromEntries(npm.map((c, i) => [`${c.name}@${c.version}`, (j.results?.[i]?.vulns ?? []).map((v) => v.id)]));
+}
+
+/** Latest WordPress core and plugin versions from the official WordPress.org API. */
+export async function wordpressLatest(components: Component[]) {
+  const out: Record<string, string> = {};
+  const get = async (url: string) => { const r = await fetch(url, { signal: AbortSignal.timeout(10_000), cache: "no-store" }); return r.ok ? r.json() : null; };
+  if (components.some((c) => c.ecosystem === "wordpress-core")) {
+    const j = (await get("https://api.wordpress.org/core/version-check/1.7/").catch(() => null)) as { offers?: { current?: string }[] } | null;
+    if (j?.offers?.[0]?.current) out.wordpress = j.offers[0].current;
+  }
+  for (const c of components.filter((x) => x.ecosystem === "wordpress-plugin").slice(0, 15)) {
+    const j = (await get(`https://api.wordpress.org/plugins/info/1.2/?action=plugin_information&request[slug]=${encodeURIComponent(c.name)}`).catch(() => null)) as { version?: string } | null;
+    if (j?.version) out[`plugin:${c.name}`] = j.version;
+  }
+  return out;
+}
+
+export function componentFindings(components: Component[], osv: Record<string, string[]>, latest: Record<string, string>): SecurityFinding[] {
+  const out: SecurityFinding[] = [];
+  const vulnerable = components.filter((c) => c.ecosystem === "npm").map((c) => ({ c, ids: osv[`${c.name}@${c.version}`] ?? [], known: knownVulnerable(c) })).filter((x) => x.ids.length || x.known);
+  if (vulnerable.length) out.push({ code: "vulnerable_js_library", title: "JavaScript library with known vulnerabilities", severity: "high", component: "Front-end dependencies",
+    evidence: vulnerable.map((x) => `${x.c.name} ${x.c.version}: ${x.ids.length ? `${x.ids.slice(0, 4).join(", ")}${x.ids.length > 4 ? ` +${x.ids.length - 4}` : ""}` : x.known}`).join("; "),
+    remediation: "Update these libraries to a fixed version (test on staging first). If a plugin or theme bundles them, update or replace that plugin." });
+  const core = components.find((c) => c.ecosystem === "wordpress-core");
+  if (core && latest.wordpress && versionLt(core.version, latest.wordpress)) out.push({ code: "outdated_cms", title: "WordPress core is out of date", severity: Number(core.version.split(".")[0]) < Number(latest.wordpress.split(".")[0]) ? "high" : "medium", component: "CMS",
+    evidence: `Detected ${core.version}, latest ${latest.wordpress} (WordPress.org).`, remediation: "Back up, update WordPress on staging, test, then update production. Enable automatic minor (security) updates." });
+  const oldPlugins = components.filter((c) => c.ecosystem === "wordpress-plugin" && latest[`plugin:${c.name}`] && versionLt(c.version, latest[`plugin:${c.name}`]));
+  if (oldPlugins.length) out.push({ code: "outdated_plugins", title: "WordPress plugins appear out of date", severity: "medium", component: "Plugins",
+    evidence: oldPlugins.map((c) => `${c.name} ${c.version} → ${latest[`plugin:${c.name}`]}`).join("; ") + " (version read from asset URLs; confirm in the WordPress admin).", remediation: "Update the plugins after a backup, and remove plugins you no longer use." });
+  return out;
+}
+
+/* --------------------------- Change monitoring --------------------------- */
+
+export type Fingerprint = { scriptHosts: string[]; ownScripts: string[]; securityHeaders: string[]; generator: string | null; title: string | null; robotsHash: string | null; formActions: string[] };
+
+const SEC_HEADERS = ["content-security-policy", "strict-transport-security", "x-frame-options", "x-content-type-options", "referrer-policy", "permissions-policy"];
+export const presentSecurityHeaders = (h: Headers) => SEC_HEADERS.filter((k) => h.get(k));
+
+/** Unexpected changes since the previous audit: new script hosts, removed security headers, changed forms, CMS, robots.txt. */
+export function compareFingerprints(prev: Fingerprint | null | undefined, cur: Fingerprint): SecurityFinding[] {
+  if (!prev) return [];
+  const out: SecurityFinding[] = [];
+  const added = cur.scriptHosts.filter((h) => !prev.scriptHosts.includes(h));
+  if (added.length) out.push({ code: "change_new_script_host", title: "New third-party script source since the last check", severity: "high", component: "Homepage scripts", evidence: added.join(", "), remediation: "Confirm your team added these scripts. Unknown script sources can skim forms or inject redirects: remove them and check admin accounts and recently changed files." });
+  const removed = prev.securityHeaders.filter((h) => !cur.securityHeaders.includes(h));
+  if (removed.length) out.push({ code: "change_header_removed", title: "Security header removed since the last check", severity: "medium", component: "HTTP headers", evidence: removed.join(", "), remediation: "Restore the header in the server or CDN configuration; check recent deployments or configuration changes." });
+  const newForms = cur.formActions.filter((a) => !prev.formActions.includes(a) && /^https?:/i.test(a));
+  if (newForms.length) out.push({ code: "change_form_action", title: "Form now submits to a new address", severity: "high", component: "Homepage forms", evidence: newForms.slice(0, 3).join(", "), remediation: "Confirm the form destination is yours. Changed form actions can send visitors' data to attackers." });
+  const changed: string[] = [];
+  if (prev.generator !== cur.generator) changed.push(`CMS generator: ${prev.generator ?? "none"} → ${cur.generator ?? "none"}`);
+  if (prev.robotsHash !== cur.robotsHash) changed.push("robots.txt content changed");
+  if (prev.title !== cur.title) changed.push(`homepage title: "${prev.title ?? ""}" → "${cur.title ?? ""}"`);
+  const scriptChanges = cur.ownScripts.filter((s) => !prev.ownScripts.includes(s)).length;
+  if (scriptChanges) changed.push(`${scriptChanges} own script file(s) changed or added`);
+  if (changed.length) out.push({ code: "change_detected", title: "Website changes detected since the last check", severity: "low", component: "Change monitoring", evidence: changed.join("; "), remediation: "If these changes were not made by your team or a planned update, review admin accounts, recent file changes and hosting logs." });
+  return out;
+}
+
+/** Ordered, non-destructive remediation plan for open findings (critical first). Never applied automatically. */
+export function remediationPlan(findings: Pick<SecurityFinding, "title" | "severity" | "component" | "remediation">[]) {
+  const order: Record<Priority, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  const steps = [...findings].sort((a, b) => order[a.severity] - order[b.severity]).map((f, i) => `${i + 1}. [${f.severity}] ${f.title} (${f.component}): ${f.remediation}`);
+  if (findings.some((f) => f.severity === "critical")) steps.unshift("0. Before changing anything: take a full backup (files and database) and note the current configuration, so every step can be undone.");
+  return steps;
+}
+
 /* --------------------------- Exposed files --------------------------- */
 
 const SENSITIVE_PATHS: { path: string; code: string; title: string; test: (body: string, ct: string) => boolean }[] = [
@@ -146,6 +309,20 @@ const SENSITIVE_PATHS: { path: string; code: string; title: string; test: (body:
   { path: "/phpinfo.php", code: "exposed_phpinfo", title: "phpinfo() page is public", test: (b) => /phpinfo\(\)|PHP Version/i.test(b) },
   { path: "/.DS_Store", code: "exposed_ds_store", title: ".DS_Store file is public", test: (b) => b.startsWith("\u0000\u0000\u0000\u0001Bud1") || b.includes("Bud1") },
   { path: "/server-status", code: "exposed_server_status", title: "Apache server-status is public", test: (b) => /Apache Server Status/i.test(b) },
+  { path: "/.env.local", code: "exposed_env", title: "Environment file (.env.local) is public", test: (b, ct) => !/html/i.test(ct) && /^[A-Z][A-Z0-9_]{2,}\s*=/m.test(b) },
+  { path: "/.env.production", code: "exposed_env", title: "Environment file (.env.production) is public", test: (b, ct) => !/html/i.test(ct) && /^[A-Z][A-Z0-9_]{2,}\s*=/m.test(b) },
+  { path: "/backup.sql", code: "exposed_db_dump", title: "Database dump is public", test: (b, ct) => !/html/i.test(ct) && /CREATE TABLE|INSERT INTO/i.test(b) },
+  { path: "/dump.sql", code: "exposed_db_dump", title: "Database dump is public", test: (b, ct) => !/html/i.test(ct) && /CREATE TABLE|INSERT INTO/i.test(b) },
+  { path: "/database.sql", code: "exposed_db_dump", title: "Database dump is public", test: (b, ct) => !/html/i.test(ct) && /CREATE TABLE|INSERT INTO/i.test(b) },
+  { path: "/.npmrc", code: "exposed_npmrc", title: "npm configuration with a possible token is public", test: (b, ct) => !/html/i.test(ct) && /_authToken|registry=/i.test(b) },
+  { path: "/docker-compose.yml", code: "exposed_compose", title: "docker-compose file is public", test: (b, ct) => !/html/i.test(ct) && /^services:/m.test(b) },
+  { path: "/.htpasswd", code: "exposed_htpasswd", title: ".htpasswd password file is public", test: (b, ct) => !/html/i.test(ct) && /^[\w.-]+:\$?[\w./$]{10,}/m.test(b) },
+];
+
+/** Database admin tools reachable by anyone (public database configuration). Severity high: the login page itself is the risk. */
+const DB_ADMIN_PATHS: { path: string; name: string; test: (body: string) => boolean }[] = [
+  { path: "/phpmyadmin/", name: "phpMyAdmin", test: (b) => /phpMyAdmin/i.test(b) && /pma_username|input_username|login/i.test(b) },
+  { path: "/adminer.php", name: "Adminer", test: (b) => /Adminer/i.test(b) && /auth\[username\]|Login/i.test(b) },
 ];
 
 /* -------------------------------- TLS -------------------------------- */
@@ -193,7 +370,7 @@ export function securityScore(findings: SecurityFinding[]) {
 
 /* ------------------------------- Audit ------------------------------- */
 
-export type SecurityAuditResult = { findings: SecurityFinding[]; score: number; tls: TlsInfo | null; thirdPartyScripts: string[]; generator: string | null };
+export type SecurityAuditResult = { findings: SecurityFinding[]; score: number; tls: TlsInfo | null; thirdPartyScripts: string[]; generator: string | null; components?: Component[]; fingerprint?: Fingerprint; protection?: string[] };
 
 export async function auditSecurity(siteUrl: string, opts: NetOptions & { quick?: boolean } = {}): Promise<SecurityAuditResult> {
   const u = new URL(siteUrl);
@@ -224,6 +401,8 @@ export async function auditSecurity(siteUrl: string, opts: NetOptions & { quick?
   const setCookies = typeof home.headers.getSetCookie === "function" ? home.headers.getSetCookie() : [];
   findings.push(...analyzeCookies(setCookies, isHttps));
   findings.push(...scanSecrets(home.body, "Homepage HTML"));
+  findings.push(...scanInsecureConfig(home.body, "Homepage HTML"));
+  findings.push(...scanPageRisks(home.body, home.finalUrl));
 
   const generator = home.body.match(/<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)["']/i)?.[1] ?? null;
   if (generator && /\d/.test(generator)) {
@@ -251,7 +430,7 @@ export async function auditSecurity(siteUrl: string, opts: NetOptions & { quick?
   if (!opts.quick) {
     for (const s of ownScripts.slice(0, 12)) {
       const r = await fetchUrl(s, { ...opts, maxBytes: 4_000_000 });
-      if (r.status === 200) findings.push(...scanSecrets(r.body, `Script ${new URL(s).pathname}`));
+      if (r.status === 200) findings.push(...scanSecrets(r.body, `Script ${new URL(s).pathname}`), ...scanInsecureConfig(r.body, `Script ${new URL(s).pathname}`));
     }
   }
   for (const p of opts.quick ? SENSITIVE_PATHS.slice(0, 2) : SENSITIVE_PATHS) {
@@ -268,6 +447,47 @@ export async function auditSecurity(siteUrl: string, opts: NetOptions & { quick?
     }
   }
 
+  // Components: outdated CMS, plugins and vulnerable libraries (official WordPress.org and OSV.dev APIs).
+  const components = detectComponents(home.body);
+  if (!opts.quick && components.length) {
+    const [osv, latest] = await Promise.all([osvLookup(components).catch(() => ({})), wordpressLatest(components).catch(() => ({}))]);
+    findings.push(...componentFindings(components, osv, latest));
+  } else if (components.length) {
+    findings.push(...componentFindings(components, {}, {}));
+  }
+  const isWp = /wp-content|wp-includes/i.test(home.body);
+  if (!opts.quick && isWp) {
+    // Authentication weaknesses visible from outside (read-only GET requests).
+    const x = await fetchUrl(`${u.origin}/xmlrpc.php`, { ...opts, maxRedirects: 0, maxBytes: 5_000, timeoutMs: 8000 });
+    if ((x.status === 200 || x.status === 405) && /XML-RPC server accepts POST requests only/i.test(x.body)) {
+      findings.push({ code: "wp_xmlrpc_enabled", title: "WordPress XML-RPC is enabled", severity: "medium", component: "Authentication", evidence: `${u.origin}/xmlrpc.php answers.`, remediation: "Disable XML-RPC if no app needs it (security plugin or server rule). It allows many password guesses per request." });
+    }
+    const users = await fetchUrl(`${u.origin}/wp-json/wp/v2/users`, { ...opts, maxRedirects: 0, maxBytes: 50_000, timeoutMs: 8000 });
+    if (users.status === 200 && /^\s*\[\s*\{[^]*"slug"\s*:/.test(users.body)) {
+      const n = (users.body.match(/"slug"\s*:/g) ?? []).length;
+      findings.push({ code: "wp_user_enumeration", title: "WordPress usernames are publicly listed", severity: "medium", component: "Authentication", evidence: `/wp-json/wp/v2/users lists ${n} account(s).`, remediation: "Restrict the users REST endpoint to logged-in users, use login names that differ from display names, enforce strong passwords and MFA, and limit login attempts." });
+    }
+    const waf = ["cf-ray", "x-sucuri-id", "x-akamai-transformed", "x-cdn", "ratelimit-limit", "x-ratelimit-limit"].some((k) => home.headers.get(k)) || /cloudflare|sucuri|akamai|imperva/i.test(home.headers.get("server") ?? "");
+    if (!waf) findings.push({ code: "no_waf_signal", title: "No sign of a firewall or login rate limiting", severity: "low", component: "Rate limiting", evidence: "No WAF/CDN or rate-limit headers on the homepage of a WordPress site.", remediation: "Put the site behind a web application firewall (e.g. Cloudflare) and limit login attempts. Confirm it in the owner checklist if it is already in place." });
+  }
+  if (!opts.quick) {
+    for (const p of DB_ADMIN_PATHS) {
+      const r = await fetchUrl(u.origin + p.path, { ...opts, maxRedirects: 0, maxBytes: 30_000, timeoutMs: 8000 });
+      if (r.status === 200 && p.test(r.body)) findings.push({ code: "public_db_admin", title: `${p.name} is reachable from the internet`, severity: "high", component: p.path, evidence: `${u.origin}${p.path} shows the ${p.name} login page.`, remediation: "Remove the tool from the web root, or restrict it by IP / VPN and HTTP authentication. Databases should only accept connections from the application." });
+    }
+  }
+  // Fingerprint for change monitoring (compared with the previous audit by the caller).
+  const robotsRes = await fetchUrl(`${u.origin}/robots.txt`, { ...opts, maxBytes: 100_000, timeoutMs: 8000 }).catch(() => null);
+  const fingerprint: Fingerprint = {
+    scriptHosts: [...thirdPartyScripts].sort(),
+    ownScripts: ownScripts.map((x) => new URL(x).pathname + new URL(x).search).sort().slice(0, 60),
+    securityHeaders: presentSecurityHeaders(home.headers),
+    generator,
+    title: home.body.match(/<title[^>]*>([^<]{0,200})<\/title>/i)?.[1]?.trim() ?? null,
+    robotsHash: robotsRes?.status === 200 ? createHash("sha256").update(robotsRes.body).digest("hex").slice(0, 16) : null,
+    formActions: [...new Set([...home.body.matchAll(/<form[^>]+action=["']([^"']+)["']/gi)].map((m) => { try { return new URL(m[1], home.finalUrl).toString(); } catch { return m[1]; } }))].sort().slice(0, 20),
+  };
+
   // Merge duplicates of the same code (e.g. the same key in several scripts).
   const merged = new Map<string, SecurityFinding>();
   for (const f of findings) {
@@ -275,7 +495,7 @@ export async function auditSecurity(siteUrl: string, opts: NetOptions & { quick?
     merged.set(f.code, prev ? { ...prev, component: `${prev.component}, ${f.component}`.slice(0, 300) } : f);
   }
   const list = [...merged.values()];
-  return { findings: list, score: securityScore(list), tls: tlsResult, thirdPartyScripts, generator };
+  return { findings: list, score: securityScore(list), tls: tlsResult, thirdPartyScripts, generator, components, fingerprint };
 }
 
 /** Items no external scan can see: the owner confirms them in the Security Center. */

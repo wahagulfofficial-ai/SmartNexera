@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getServerClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/rate-limit";
-import { checkBacklinks, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle, syncProviders } from "@/lib/seo/jobs";
+import { checkBacklinks, runPerformance, runSecurityAudit, runSeoAudit, syncGoogle, syncProviders, syncRepoSecurity } from "@/lib/seo/jobs";
 import { hostOf, profileAnalysis } from "@/lib/seo/backlinks";
 import { brandTerms } from "@/lib/seo/keywords";
 import { analyzeCompetitor, CONTENT_TYPE_GUIDE, generateContentBrief, generateStrategy, isAiConfigured, SEO_MODEL, suggestKeywords, suggestLinkOpportunities, suggestPageChanges, websiteContext } from "@/lib/seo/ai";
@@ -14,7 +14,7 @@ export const maxDuration = 300;
 
 const body = z.object({
   websiteId: z.string().uuid(),
-  job: z.enum(["seo_audit", "security_audit", "pagespeed", "google_sync", "strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "report", "backlink_check", "link_opportunities", "provider_sync"]),
+  job: z.enum(["seo_audit", "security_audit", "pagespeed", "google_sync", "strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "report", "backlink_check", "link_opportunities", "provider_sync", "repo_security"]),
   params: z.record(z.string(), z.string().max(4000)).default({}),
 });
 
@@ -22,7 +22,7 @@ const body = z.object({
 const CAP: Record<z.infer<typeof body>["job"], "manage" | "analyst" | "content"> = {
   seo_audit: "manage", security_audit: "manage", pagespeed: "manage", google_sync: "manage", strategy: "manage",
   content_brief: "content", keyword_ideas: "analyst", page_suggestions: "content", competitor: "analyst", report: "manage",
-  backlink_check: "analyst", link_opportunities: "analyst", provider_sync: "manage",
+  backlink_check: "analyst", link_opportunities: "analyst", provider_sync: "manage", repo_security: "manage",
 };
 const AI_JOBS = new Set(["strategy", "content_brief", "keyword_ideas", "page_suggestions", "competitor", "link_opportunities"]);
 
@@ -115,6 +115,11 @@ export async function POST(request: Request) {
           if (error) throw error;
         }
         message = `${suggestions.length} change(s) sent for approval.`;
+        break;
+      }
+      case "repo_security": {
+        const r = await syncRepoSecurity(websiteId);
+        message = !r ? "Connect a GitHub repository first." : `Repository checked: ${r.secrets ? `${r.secrets.open} secret alert(s)` : "secret scanning not available"}, ${r.dependencies ? `${r.dependencies.open} Dependabot alert(s)` : "Dependabot alerts not available"}.`;
         break;
       }
       case "provider_sync": {

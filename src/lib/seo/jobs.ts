@@ -5,7 +5,7 @@ import { getServiceClient } from "@/lib/supabase/admin";
 import { crawlSite } from "./crawler";
 import { brandTerms, guessIntent } from "./keywords";
 import { analyzeCrawl, analyzePerformance, architectureSummary, issueCounts, scoreIssues } from "./analyze";
-import { auditSecurity } from "./security";
+import { auditSecurity, compareFingerprints, remediationPlan, securityScore, type Fingerprint } from "./security";
 import { runPageSpeed } from "./pagespeed";
 import { detectTechnology, extractPage } from "./html";
 import { findLinkTo } from "./backlinks";
@@ -13,6 +13,7 @@ import { isAllowed, parseRobots } from "./robots";
 import { BOT_TOKEN, fetchUrl } from "./net";
 import { detectDrop, fetchGaSnapshot, fetchGbpPerformance, fetchGbpReviews, fetchGscSnapshot, googleAccessToken, gscQuery, fmtDate, inspectUrls, listGscSitemaps, pickInspectionUrls } from "./google";
 import { decryptSecret, encryptSecret } from "./crypto";
+import { fetchRepoAlerts, repoFindings } from "./repo-security";
 import { domainOf, fetchBing, fetchDomainMetrics, parseScreamingFrog, toCompetitorMetrics, PROVIDERS, type KeyProvider } from "./providers";
 
 /**
@@ -209,6 +210,13 @@ export async function runSecurityAudit(id: string, trigger: string, quick = fals
   if (!audit) throw new Error("audit_insert_failed");
   try {
     const result = await auditSecurity(w.url, { quick });
+    // Change monitoring: compare with the previous completed audit.
+    const { data: prevAudit } = await client.from("seo_security_audits").select("summary").eq("website_id", id).eq("status", "completed").neq("id", audit.id).order("finished_at", { ascending: false }).limit(1).maybeSingle();
+    if (result.fingerprint) {
+      const changes = compareFingerprints((prevAudit?.summary as { fingerprint?: Fingerprint } | null)?.fingerprint, result.fingerprint);
+      result.findings.push(...changes);
+      result.score = securityScore(result.findings);
+    }
     const { data: open } = await client.from("seo_security_alerts").select("id, code").eq("website_id", id).eq("status", "open");
     const openCodes = new Set((open ?? []).map((a) => a.code));
     const foundCodes = new Set(result.findings.map((f) => f.code));
@@ -223,12 +231,15 @@ export async function runSecurityAudit(id: string, trigger: string, quick = fals
     }
     await client.from("seo_security_audits").update({
       status: "completed", finished_at: new Date().toISOString(), score: result.score,
-      summary: { tls: result.tls, thirdPartyScripts: result.thirdPartyScripts, generator: result.generator, findings: result.findings.length, quick, counts: countSev(result.findings) },
+      summary: { tls: result.tls, thirdPartyScripts: result.thirdPartyScripts, generator: result.generator, findings: result.findings.length, quick, counts: countSev(result.findings), components: result.components ?? [], fingerprint: result.fingerprint ?? null },
     }).eq("id", audit.id);
     const crit = fresh.filter((f) => f.severity === "critical");
     if (crit.length) {
-      await notify(w, "critical", `Critical security alert: ${crit[0].title}`, crit.map((c) => `• ${c.title} (${c.component})\n  Fix: ${c.remediation}`).join("\n").slice(0, 1500), siteLink(w, "security"));
+      // Immediate owner notification (in the app and by email) with a safe, ordered remediation plan.
+      await notify(w, "critical", `Critical security alert: ${crit[0].title}`, `Safe remediation plan (nothing is changed automatically):\n${remediationPlan(crit).join("\n")}`.slice(0, 1800), siteLink(w, "security"));
     }
+    const high = fresh.filter((f) => f.severity === "high");
+    if (high.length) await notify(w, "warning", `Security warning: ${high[0].title}${high.length > 1 ? ` (+${high.length - 1} more)` : ""}`, remediationPlan(high).join("\n").slice(0, 1500), siteLink(w, "security"));
     return { score: result.score, findings: result.findings.length, newAlerts: fresh.length };
   } catch (err) {
     await client.from("seo_security_audits").update({ status: "failed", finished_at: new Date().toISOString(), error: err instanceof Error ? err.message.slice(0, 500) : "failed" }).eq("id", audit.id);
@@ -426,16 +437,16 @@ async function syncBusinessProfile(w: WebsiteRow) {
 
 /* --------------------------- Third-party SEO data --------------------------- */
 
-export async function saveProviderKey(w: Pick<WebsiteRow, "id" | "org_id">, provider: KeyProvider, key: string) {
+export async function saveProviderKey(w: Pick<WebsiteRow, "id" | "org_id">, provider: KeyProvider | "github", key: string) {
   const { error } = await db().from("seo_credentials").upsert({ website_id: w.id, org_id: w.org_id, provider, ciphertext: encryptSecret(key), updated_at: new Date().toISOString() }, { onConflict: "website_id,provider" });
   if (error) throw error;
 }
 
-export async function deleteProviderKey(id: string, provider: KeyProvider) {
+export async function deleteProviderKey(id: string, provider: KeyProvider | "github") {
   await db().from("seo_credentials").delete().eq("website_id", id).eq("provider", provider);
 }
 
-async function providerKey(id: string, provider: KeyProvider): Promise<string | null> {
+async function providerKey(id: string, provider: KeyProvider | "github"): Promise<string | null> {
   const { data } = await db().from("seo_credentials").select("ciphertext").eq("website_id", id).eq("provider", provider).maybeSingle();
   return data ? decryptSecret(data.ciphertext) : null;
 }
@@ -482,6 +493,36 @@ export async function syncProviders(id: string, only?: KeyProvider) {
     }
   }
   return { done, errors };
+}
+
+/**
+ * Secret scanning and Dependabot alerts from the website's authorized GitHub repository
+ * (owner-provided read-only token). Open findings become security alerts; fixed ones are resolved.
+ */
+export async function syncRepoSecurity(id: string) {
+  const w = await loadWebsite(id);
+  const client = db();
+  const { data: i } = await client.from("seo_integrations").select("property_id, status").eq("website_id", id).eq("provider", "github").maybeSingle();
+  const token = i?.property_id ? await providerKey(id, "github") : null;
+  if (!i?.property_id || !token) return null;
+  try {
+    const summary = await fetchRepoAlerts(token, i.property_id);
+    await client.from("seo_provider_snapshots").insert({ org_id: w.org_id, website_id: id, provider: "github", kind: "repo_security", target: i.property_id, data: summary });
+    const findings = repoFindings(i.property_id, summary);
+    const { data: open } = await client.from("seo_security_alerts").select("id, code").eq("website_id", id).eq("status", "open").like("code", "repo_%");
+    const openCodes = new Set((open ?? []).map((a) => a.code));
+    const fresh = findings.filter((f) => !openCodes.has(f.code));
+    if (fresh.length) await client.from("seo_security_alerts").insert(fresh.map((f) => ({ org_id: w.org_id, website_id: id, code: f.code, title: f.title, severity: f.severity, component: f.component, evidence: f.evidence, remediation: f.remediation })));
+    const gone = (open ?? []).filter((a) => !findings.some((f) => f.code === a.code)).map((a) => a.id);
+    if (gone.length) await client.from("seo_security_alerts").update({ status: "resolved", resolved_at: new Date().toISOString() }).in("id", gone);
+    const crit = fresh.filter((f) => f.severity === "critical");
+    if (crit.length) await notify(w, "critical", `Critical security alert: ${crit[0].title}`, `Safe remediation plan (nothing is changed automatically):\n${remediationPlan(crit).join("\n")}`.slice(0, 1800), siteLink(w, "security"));
+    await setIntegration(w, "github", "connected", { last_sync_at: new Date().toISOString(), last_error: null });
+    return summary;
+  } catch (err) {
+    await setIntegration(w, "github", "error", { last_error: err instanceof Error ? err.message.slice(0, 300) : "error" });
+    throw err;
+  }
 }
 
 /** Stores a Screaming Frog "Internal: All" CSV export as a crawl import with its issues. */

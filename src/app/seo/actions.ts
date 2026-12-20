@@ -7,7 +7,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSeoUser, ORG_COOKIE } from "@/lib/seo/context";
-import { verifyWebsite as runVerify, setIntegration, saveProviderKey, deleteProviderKey, syncProviders, importCrawlExport } from "@/lib/seo/jobs";
+import { verifyWebsite as runVerify, setIntegration, saveProviderKey, deleteProviderKey, syncProviders, importCrawlExport, syncRepoSecurity } from "@/lib/seo/jobs";
+import { REPO_RE } from "@/lib/seo/repo-security";
 import { PROVIDERS, type KeyProvider } from "@/lib/seo/providers";
 import { isEncryptionConfigured } from "@/lib/seo/crypto";
 import { TASK_KEYS } from "@/lib/seo/automation";
@@ -656,4 +657,38 @@ export async function importScreamingFrog(fd: FormData) {
     back(path, { error: err instanceof Error ? err.message.slice(0, 200) : "Import failed." });
   }
   back(path, { saved: "1" });
+}
+
+/* ----------------------- Repository security (GitHub) ----------------------- */
+
+/** Owner-authorized repository: a token with read access to secret scanning and Dependabot alerts. */
+export async function connectRepo(fd: FormData) {
+  const id = str(fd, "website");
+  await guard(id, "manage");
+  const path = `/seo/w/${id}/security`;
+  const repo = str(fd, "repo").replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
+  const token = str(fd, "token");
+  if (!REPO_RE.test(repo)) back(path, { error: "Enter the repository as owner/name." });
+  if (!/^(github_pat_|ghp_|gho_|ghs_)[A-Za-z0-9_]{20,}$/.test(token)) back(path, { error: "Enter a GitHub token (fine-grained, read-only)." });
+  if (!isEncryptionConfigured()) back(path, { error: "SEO_ENCRYPTION_KEY is not configured on the server, so the token cannot be stored safely." });
+  const db = getServiceClient();
+  if (!db) back(path, { error: "SUPABASE_SERVICE_ROLE_KEY is not configured." });
+  const { data: w } = await db.from("seo_websites").select("id, org_id").eq("id", id).single();
+  if (!w) redirect("/seo");
+  await saveProviderKey(w, "github", token);
+  await setIntegration(w, "github", "connected", { property_id: repo, property_label: repo, last_error: null });
+  try {
+    await syncRepoSecurity(id);
+  } catch (err) {
+    back(path, { error: `Token saved, but GitHub answered: ${err instanceof Error ? err.message : "error"}`.slice(0, 300) });
+  }
+  back(path, { saved: "1" });
+}
+
+export async function disconnectRepo(fd: FormData) {
+  const id = str(fd, "website");
+  await guard(id, "manage");
+  await deleteProviderKey(id, "github");
+  await getServiceClient()!.from("seo_integrations").update({ status: "not_connected", property_id: null, property_label: null, last_error: null }).eq("website_id", id).eq("provider", "github");
+  back(`/seo/w/${id}/security`, { saved: "1" });
 }
