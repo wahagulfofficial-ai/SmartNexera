@@ -30,6 +30,11 @@ export async function LocalTab({ ctx }: TabProps) {
         <Card>
           <h2 className="mb-2 font-semibold">Google Business Profile: {gbp?.status === "connected" ? "Connected" : "NOT CONNECTED"}</h2>
           <p className="text-sm text-slate-400">The Business Profile APIs need Google&apos;s approval for each project (application form in Google Cloud). Once approved, profile performance, reviews trends and posts can be connected. Until then, nothing here is simulated. Never create fake reviews.</p>
+          {site.gbp_profile_url ? (
+            <p className="mt-2 text-sm">Profile link: <a href={site.gbp_profile_url} target="_blank" rel="noopener noreferrer" className="text-cyan-300 underline">{site.gbp_profile_url}</a></p>
+          ) : (
+            <p className="mt-2 text-xs text-slate-500">Add your profile link in Settings so the team can find it.</p>
+          )}
         </Card>
       </div>
       <SectionTitle>{AGENT_LABELS.local} findings</SectionTitle>

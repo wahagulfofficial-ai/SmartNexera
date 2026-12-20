@@ -69,6 +69,8 @@ create table if not exists public.seo_websites (
   contact_phone text,
   address text,
   is_local_business boolean not null default false,
+  -- Owner-entered link to the Google Business Profile (API access needs Google's approval)
+  gbp_profile_url text check (gbp_profile_url is null or gbp_profile_url ~ '^https://'),
   verification_token text not null default encode(gen_random_bytes(16), 'hex'),
   verification_method text check (verification_method in ('meta_tag', 'dns_txt', 'search_console')),
   verified_at timestamptz,

@@ -54,6 +54,9 @@ export function WebsiteFields({ w }: { w?: W }) {
           </div>
           <Field label="Business address"><input name="address" defaultValue={v(w, "address")} className={inputClass} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="is_local_business" defaultChecked={Boolean(w?.is_local_business)} /> Serves customers at a physical location or service area (enables Local SEO checks)</label>
+          <Field label="Google Business Profile link (if applicable)" hint="Your public Maps or g.page link. Data from the profile appears only once the Business Profile API is connected.">
+            <input name="gbp_profile_url" type="url" placeholder="https://maps.app.goo.gl/…" defaultValue={v(w, "gbp_profile_url")} className={inputClass} />
+          </Field>
         </div>
       </Card>
     </div>

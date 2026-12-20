@@ -103,6 +103,8 @@ function websiteFields(fd: FormData) {
   const primary = str(fd, "primary_language") || "en";
   const secondary = list(fd, "secondary_languages").filter((l) => LANG.test(l));
   if (!LANG.test(primary)) return { error: "Use a language code such as en, ar, ur or hi." } as const;
+  const gbpUrl = str(fd, "gbp_profile_url").slice(0, 500) || null;
+  if (gbpUrl && !/^https:\/\/\S+$/.test(gbpUrl)) return { error: "The Google Business Profile link must start with https://." } as const;
   return {
     values: {
       name: str(fd, "name").slice(0, 120) || new URL(url).hostname,
@@ -124,6 +126,7 @@ function websiteFields(fd: FormData) {
       contact_phone: str(fd, "contact_phone").slice(0, 60) || null,
       address: str(fd, "address").slice(0, 500) || null,
       is_local_business: fd.get("is_local_business") === "on",
+      gbp_profile_url: gbpUrl,
     },
   } as const;
 }

@@ -50,7 +50,7 @@ It never promises rankings. It works from each website's real data and labels an
 | Item | Why / what is needed |
 | --- | --- |
 | Applying approved changes automatically on the website (WordPress REST, Shopify Admin API, custom webhook) with snapshots and one-click rollback | Needs a CMS connector per website. Today an approved change is applied by the team and then marked "applied"; the "before" value is kept for rollback. |
-| Google Business Profile performance and reviews | Google must approve Business Profile API access for the Cloud project. |
+| Google Business Profile performance and reviews | Google must approve Business Profile API access for the Cloud project. Until then the owner can save the public profile link per website, and the Local tab shows NOT CONNECTED. |
 | Bing Webmaster Tools, Ahrefs, SEMrush, Moz, Screaming Frog imports | Shown as NOT CONNECTED. Ahrefs/SEMrush/Moz need paid API plans. |
 | Keyword search volume and difficulty | Only from a provider above. Never estimated. |
 | Repository secret and dependency scanning, login-activity and file-change monitoring | Needs an authorized GitHub connection and CMS/server logs. |
