@@ -14,9 +14,9 @@ It never promises rankings. It works from each website's real data and labels an
 | Ownership verification (meta tag, DNS TXT, or owner access in Search Console) before any crawl or scan | Done | Overview tab |
 | Technology detection (WordPress, Shopify, Next.js, React, Wix, Webflow, Drupal, hosting/CDN hints) | Done | on verification and every audit |
 | SEO crawler: robots.txt (rules + Crawl-delay), XML sitemaps (and indexes), one page at a time, page limit and delay per website, SSRF protection | Done | `src/lib/seo/crawler.ts`, `net.ts`, `robots.ts` |
-| Technical SEO agent: 4xx/5xx with linking pages, redirect chains and loops, internal redirects, HTTPS redirect, mixed content, noindex, canonicals, duplicate content, orphan pages, sitemap URLs that are not indexable, click depth, viewport, server response time, JSON-LD presence and validity, broken external links, robots-blocked links | Done | `analyze.ts` |
-| On-page agent: titles, descriptions (missing, length, duplicates), H1, image alt, Open Graph, URL structure, html lang, page-by-page table | Done | SEO Audit tab |
-| Content agent checks: thin content | Done | |
+| Technical SEO agent: 4xx/5xx with linking pages, redirect chains and loops, internal redirects, HTTPS redirect, mixed content, noindex, canonicals, duplicate content, orphan pages, sitemap URLs that are not indexable, click depth, viewport, server response time, JSON-LD presence and validity, broken external links, robots-blocked links, crawl budget (parameter URLs, wasted crawl share, high Crawl-delay), weakly linked pages, site architecture summary (click depth, most linked pages), Core Web Vitals issues from PageSpeed (real-user data first), Google index status for key URLs (URL Inspection API) | Done | `analyze.ts`, Technical SEO tab |
+| On-page agent: titles, descriptions (missing, length, duplicates), H1, H2/H3 structure, image alt, image format/dimensions/lazy loading, internal links (dead ends, generic anchors), external links, breadcrumbs, keyword placement for mapped keywords, Open Graph, URL structure, html lang, page-by-page table with recommended fixes per page | Done | SEO Audit tab |
+| Content agent checks: thin content, readability (average sentence length) | Done | |
 | International agent: hreflang presence, codes, self-reference, x-default, reciprocity, html lang per page | Done | International SEO tab |
 | Local agent: LocalBusiness schema, phone (NAP) on the website | Done | Local SEO tab |
 | SEO health score with documented rules, statuses Excellent / Good / Needs Improvement / Critical, priority labels Critical / High / Medium / Low | Done | see section 6 |
@@ -24,7 +24,8 @@ It never promises rankings. It works from each website's real data and labels an
 | Google OAuth (read-only scopes), per-website encrypted tokens, automatic Search Console property match, GA4 property picker, disconnect + revoke | Done | Settings tab |
 | Search Console data: clicks, impressions, CTR, position, queries, pages, countries, devices, search appearance, 7-vs-7-day comparison | Done | Search Console tab |
 | GA4 data: organic sessions, users, engagement, key events (conversions), revenue, landing pages, channels | Done | Analytics tab |
-| Keyword database: keyword, intent, volume, difficulty, country, language, position, clicks, impressions, target URL, priority, cluster, data source, estimate flag, last updated. Search Console queries imported automatically; volume and difficulty stay "Not available" without a provider | Done | Keywords tab |
+| Keyword database: keyword, intent, volume, difficulty, country, language, position, clicks, impressions, target URL, priority, cluster, data source, estimate flag, last updated. Search Console queries imported automatically with rule-based intent; volume and difficulty stay "Not available" until imported from a named keyword tool export | Done | Keywords tab |
+| Keyword opportunities: quick wins (Search Console positions 4-20), keyword gaps vs competitors (evidence from their public pages and sitemap), cluster overview | Done | Keywords tab |
 | Keyword cannibalization from Search Console query × page data | Done | Keywords tab |
 | Ranking history (daily average position of the top tracked queries) | Done | Google Rankings tab |
 | Competitors per website; AI comparison from the competitor's public homepage and sitemap (respects its robots.txt) | Done | Competitors tab |
