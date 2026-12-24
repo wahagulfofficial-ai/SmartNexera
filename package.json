@@ -12,9 +12,14 @@
     "test:db": "bash supabase/tests/run.sh"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.128",
+    "@ai-sdk/elevenlabs": "^3.0.104",
+    "@ai-sdk/gateway": "^4.0.180",
+    "@ai-sdk/google": "^4.0.149",
     "@anthropic-ai/sdk": "^1.14.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
+    "ai": "^7.1.20",
     "jszip": "^3.10.2",
     "lucide-react": "^1.84.0",
     "mammoth": "^1.13.1",
