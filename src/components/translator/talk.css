@@ -1,0 +1,26 @@
+/* Voice translator panel: a light surface on the dark site. */
+.talk { color-scheme: light; color: var(--color-navy); }
+.talk button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.talk button:disabled { cursor: default; }
+.talk :focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+
+/* Nastaliq stacks letters diagonally and is clipped at normal line heights. */
+.talk-urdu { font-family: var(--font-urdu), "Jameel Noori Nastaleeq", serif; line-height: 2.25; overflow-wrap: anywhere; }
+
+.talk-tool { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; color: #334155; }
+.talk-tool:active { background: rgb(11 16 32 / 0.08); }
+.talk-tool:disabled { opacity: 0.4; }
+
+.talk-mic { position: relative; display: grid; place-items: center; width: 88px; height: 88px; border-radius: 999px; background: #2563eb; color: #fff; transition: background 0.15s; }
+.talk-mic.b { background: #0f766e; }
+.talk-mic::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; }
+.talk-mic:disabled { opacity: 0.45; }
+.talk-mic[data-phase="recording"] { background: #c81e3a; }
+.talk-mic[data-phase="working"], .talk-mic[data-phase="opening"] { background: #475569; opacity: 1; }
+.talk-mic[data-phase="recording"]::before { z-index: 1; }
+.talk-mic > .relative { z-index: 2; }
+.talk-ring { position: absolute; inset: 0; border-radius: 999px; background: rgb(200 30 58 / 0.22); z-index: 0; transition: transform 0.08s linear; }
+
+.talk-spinner { display: block; width: 32px; height: 32px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 999px; animation: talk-spin 0.8s linear infinite; }
+.talk-spinner.small { width: 18px; height: 18px; border-width: 2.5px; }
+@keyframes talk-spin { to { transform: rotate(1turn); } }

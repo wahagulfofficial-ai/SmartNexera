@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, HeartHandshake, Languages, Rocket, ShieldCheck, Star, Target, Zap } from "lucide-react";
+import { ArrowRight, Check, HeartHandshake, Languages, Mic, Rocket, ShieldCheck, Star, Target, Zap } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Hero } from "@/components/sections/hero";
 import { ServiceCard } from "@/components/sections/service-card";
@@ -58,6 +58,24 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
               const c = pick(sv.content, locale)!;
               return <ServiceCard key={sv.slug} href={`/${locale}/services/${sv.slug}`} icon={sv.icon} title={c.title} text={c.short} cta={s.learnMore} />;
             })}
+          </div>
+        </Container>
+      </section>
+
+      {/* Voice translator */}
+      <section className="py-10">
+        <Container>
+          <div className="glass flex flex-col items-start gap-6 rounded-3xl p-6 sm:flex-row sm:items-center sm:p-8">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand/40 to-cyan/30">
+              <Mic className="h-7 w-7 text-cyan" />
+            </span>
+            <div className="flex-1">
+              <h2 className="text-2xl font-bold">{s.translatorTitle}</h2>
+              <p className="mt-2 text-slate-300">{s.translatorText}</p>
+            </div>
+            <ButtonLink href={`/${locale}/talk`} size="lg">
+              {s.translatorButton} <ArrowRight className="h-5 w-5 rtl:-scale-x-100" />
+            </ButtonLink>
           </div>
         </Container>
       </section>

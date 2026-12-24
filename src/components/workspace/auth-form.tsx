@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { getBrowserClient } from "@/lib/supabase/browser";
+import { getBrowserClient, requestPasswordReset } from "@/lib/supabase/browser";
 import { MIN_PASSWORD, signUpErrorReason } from "@/lib/workspace/password";
 import { inputClass } from "@/components/admin/ui";
 import type { WorkspaceDictionary } from "@/lib/workspace/i18n";
+import { resetErrorReason } from "@/lib/workspace/recovery";
 import { safeNext } from "@/lib/workspace/safe-next";
 
 type Mode = "sign-in" | "sign-up" | "forgot";
@@ -81,7 +82,11 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
           setNotice(t.checkEmail);
         }
       } else {
-        await supabase.auth.resetPasswordForEmail(email, { redirectTo: callback("/app/reset-password") });
+        const { error } = await requestPasswordReset(email, `${window.location.origin}/${locale}/reset-password`);
+        if (error) {
+          setError(t[resetErrorReason(error)]);
+          return;
+        }
         setNotice(t.linkSent);
       }
     } catch {

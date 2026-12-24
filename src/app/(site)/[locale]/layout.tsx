@@ -4,8 +4,10 @@ import { Inter, Noto_Kufi_Arabic } from "next/font/google";
 import "../../globals.css";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
+import { FloatingActions } from "@/components/layout/floating-actions";
 import { WhatsAppFloat } from "@/components/layout/whatsapp-float";
 import { ChatWidget } from "@/components/chat/chat-widget";
+import { RecoveryRedirect } from "@/components/workspace/recovery-redirect";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { getDir, isLocale, locales, pick } from "@/lib/i18n/config";
@@ -96,6 +98,7 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-navy">
           Skip to content
         </a>
+        <RecoveryRedirect locale={locale} />
         <JsonLd data={orgJsonLd} />
         <JsonLd data={websiteJsonLd} />
         <Header
@@ -119,8 +122,10 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
           siteName={settings.siteName}
           socials={settings.socials}
         />
-        <WhatsAppFloat href={whatsappHref} label={dict.hero.whatsapp} />
-        <ChatWidget locale={locale} t={dict.chat} whatsappHref={whatsappHref} />
+        <FloatingActions>
+          <WhatsAppFloat href={whatsappHref} label={dict.hero.whatsapp} />
+          <ChatWidget locale={locale} t={dict.chat} whatsappHref={whatsappHref} />
+        </FloatingActions>
       </body>
     </html>
   );

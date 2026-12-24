@@ -6,7 +6,7 @@ import { getBrowserClient } from "@/lib/supabase/browser";
 import { inputClass } from "@/components/admin/ui";
 import { MIN_PASSWORD } from "@/lib/workspace/password";
 
-export function PasswordForm({ labels }: { labels: { newPassword: string; savePassword: string; passwordSaved: string; error: string; hint: string } }) {
+export function PasswordForm({ labels, onSaved }: { labels: { newPassword: string; savePassword: string; passwordSaved: string; error: string; hint: string }; onSaved?: () => void }) {
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -16,7 +16,9 @@ export function PasswordForm({ labels }: { labels: { newPassword: string; savePa
     setState("saving");
     const { error } = await getBrowserClient().auth.updateUser({ password });
     setState(error ? "error" : "saved");
-    if (!error) form.reset();
+    if (error) return;
+    form.reset();
+    onSaved?.();
   }
   return (
     <form onSubmit={onSubmit} className="space-y-3">

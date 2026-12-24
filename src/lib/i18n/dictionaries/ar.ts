@@ -12,6 +12,7 @@ export const ar: Dictionary = {
     services: "الخدمات",
     aiAgents: "وكلاء الذكاء الاصطناعي",
     assistant: "المساعد الذكي",
+    translator: "المترجم",
     signIn: "تسجيل الدخول",
     industries: "القطاعات",
     gcc: "دول الخليج",
@@ -37,6 +38,9 @@ export const ar: Dictionary = {
     servicesEyebrow: "خدماتنا",
     servicesTitle: "كل ما يحتاجه عملك ليعمل بذكاء",
     servicesText: "من موقع احترافي إلى موظفين أذكياء لا ينامون، نصمم ونبني وندعم كل جزء من نموك الرقمي.",
+    translatorTitle: "مترجم صوتي مجاني",
+    translatorText: "شخصان ولغتان وهاتف واحد. تحدّث بالعربية أو الإنجليزية أو الأردية أو الهندية واستمع إلى الترجمة.",
+    translatorButton: "ابدأ التحدث",
     employeesEyebrow: "الموظفون الرقميون",
     employeesTitle: "عضو في الفريق يعمل على مدار الساعة",
     employeesText:

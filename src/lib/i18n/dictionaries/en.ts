@@ -10,6 +10,7 @@ export const en = {
     services: "Services",
     aiAgents: "AI Agents",
     assistant: "AI Assistant",
+    translator: "Translator",
     signIn: "Sign in",
     industries: "Industries",
     gcc: "GCC",
@@ -35,6 +36,9 @@ export const en = {
     servicesEyebrow: "Our Services",
     servicesTitle: "Everything your business needs to work smarter",
     servicesText: "From a professional website to AI employees that never sleep, we design, build and support every part of your digital growth.",
+    translatorTitle: "Free voice translator",
+    translatorText: "Two people, two languages, one phone. Speak Arabic, English, Urdu or Hindi and hear the translation.",
+    translatorButton: "Start talking",
     employeesEyebrow: "AI Digital Employees",
     employeesTitle: "A team member that works around the clock",
     employeesText:

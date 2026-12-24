@@ -7,7 +7,7 @@ Companies register on the SmartNexera website, create a workspace, invite employ
 | Area | Status |
 | --- | --- |
 | Public product page `/[locale]/ai-assistant` (EN + AR/RTL): roles, features, pricing from the database, security, FAQ, JSON-LD | Done |
-| Sign up, sign in, email verification, password reset (`/[locale]/sign-up`, `/sign-in`, `/forgot-password`, `/api/auth/callback`, `/app/reset-password`) | Done (Supabase Auth) |
+| Sign up, sign in, email verification, password reset (`/[locale]/sign-up`, `/sign-in`, `/forgot-password`, `/api/auth/callback`, `/reset-password`) | Done (Supabase Auth) |
 | Company workspace creation with industry, country, time zone, language, size; creator becomes Owner; 30-day trial starts server-side | Done |
 | Employee invitations by email (hashed single-use tokens, 7-day expiry, email must match), roles and departments, custom job roles | Done |
 | Team management: access role, job role, department, title, deactivate; no self-elevation; only the owner manages admins | Done |
