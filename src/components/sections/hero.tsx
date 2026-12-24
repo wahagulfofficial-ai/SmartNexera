@@ -19,6 +19,8 @@ export function Hero({ locale, t, title, description, whatsappHref }: { locale: 
           <h1 className="text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
             <span className="uppercase">{title.split(".")[0]}.</span>{" "}
             <span className="text-gradient uppercase">{title.split(".").slice(1).join(".").trim()}</span>
+            {" "}
+            <span className="mt-4 block text-lg font-semibold normal-case tracking-normal text-slate-200 sm:text-xl">{t.keywords}</span>
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-300">{description}</p>
           <div className="mt-8 flex flex-wrap gap-3">

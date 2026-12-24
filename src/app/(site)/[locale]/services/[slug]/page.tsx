@@ -18,6 +18,8 @@ import { pageMetadata } from "@/lib/seo";
 import { DynamicIcon } from "@/components/ui/dynamic-icon";
 import { organizationId, siteConfig } from "@/lib/site";
 import { gccCountries } from "@/lib/data/gcc";
+import { serviceFaqs } from "@/lib/data/service-faqs";
+import { Faq } from "@/components/sections/faq";
 
 export const dynamicParams = true;
 
@@ -48,6 +50,7 @@ export default async function ServicePage({ params }: PageProps<"/[locale]/servi
   const t = dict.servicesPage;
   const c = pick(service.content, locale)!;
   const wa = whatsappLink(settings.whatsappNumber, service.whatsappTopic, locale);
+  const faqs = pick(serviceFaqs[slug], locale) ?? [];
 
   return (
     <>
@@ -129,6 +132,15 @@ export default async function ServicePage({ params }: PageProps<"/[locale]/servi
           </aside>
         </Container>
       </section>
+
+      {faqs.length > 0 && (
+        <section className="py-10">
+          <Container>
+            <h2 className="mb-8 text-center text-2xl font-bold">{dict.sections.faqTitle}</h2>
+            <Faq items={faqs} />
+          </Container>
+        </section>
+      )}
 
       <section id="inquiry" className="scroll-mt-24 py-10">
         <Container className="max-w-4xl">

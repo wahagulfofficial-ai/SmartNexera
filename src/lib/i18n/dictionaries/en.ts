@@ -25,6 +25,8 @@ export const en = {
   hero: {
     badge: "Based in Qatar · Serving all GCC countries",
     title: "Your Business. Smarter with AI.",
+    /** Second line of the home H1: the search terms the page should rank for */
+    keywords: "AI chatbots, AI agents and websites for businesses in Qatar and the GCC",
     description:
       "We build modern websites, intelligent AI employees and smart business automation systems to help businesses save time, serve customers 24/7 and grow faster.",
     exploreAi: "Explore AI Solutions",
