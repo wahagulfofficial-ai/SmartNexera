@@ -39,6 +39,7 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
   const links = [
     { href: base, label: nav.home },
     { href: `${base}/ai-assistant`, label: nav.assistant },
+    { href: `${base}/talk`, label: nav.translator },
     { href: `${base}/about`, label: nav.about },
     { href: `${base}/ai-agents`, label: nav.aiAgents },
     { href: `${base}/industries`, label: nav.industries },
@@ -61,7 +62,7 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
           <Logo logoUrl={logoUrl} name={siteName} />
         </Link>
 
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
+        <nav className="hidden items-center xl:flex" aria-label="Main">
           <Link href={base} className={navLink(isActive(base))}>
             {nav.home}
           </Link>
@@ -108,10 +109,10 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
               <span>{allLocales[l].nativeLabel}</span>
             </Link>
           ))}
-          <Link href={`${base}/sign-in`} className="hidden rounded-lg px-2.5 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-white md:inline-flex">
+          <Link href={`${base}/sign-in`} className="hidden whitespace-nowrap rounded-lg px-2.5 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-white md:inline-flex">
             {nav.signIn}
           </Link>
-          <span className="hidden sm:block">
+          <span className="hidden whitespace-nowrap sm:block">
             <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={buttonClass("primary")}>
               <WhatsAppIcon className="h-4 w-4" />
               {nav.getStarted}
@@ -119,7 +120,7 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
           </span>
           <button
             type="button"
-            className="rounded-lg p-2 text-white hover:bg-white/10 lg:hidden"
+            className="rounded-lg p-2 text-white hover:bg-white/10 xl:hidden"
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? nav.close : nav.menu}
@@ -131,7 +132,7 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
       </div>
 
       {open && (
-        <div id="mobile-menu" className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto bg-navy px-4 pb-10 pt-4 lg:hidden">
+        <div id="mobile-menu" className="fixed inset-x-0 bottom-0 top-16 z-40 lg:top-20 overflow-y-auto bg-navy px-4 pb-10 pt-4 xl:hidden">
           <nav className="flex flex-col gap-1" aria-label="Mobile">
             {links.map((l) => (
               <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className={`rounded-xl px-4 py-3 text-base ${isActive(l.href) ? "bg-white/10 text-white" : "text-slate-300"}`}>
@@ -159,5 +160,5 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
 }
 
 function navLink(active: boolean) {
-  return `rounded-lg px-3 py-2 text-sm font-medium transition ${active ? "text-white" : "text-slate-300 hover:text-white"}`;
+  return `whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-medium 2xl:px-3 2xl:text-sm transition ${active ? "text-white" : "text-slate-300 hover:text-white"}`;
 }

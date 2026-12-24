@@ -24,6 +24,7 @@ export function Footer({ locale, dict, services, whatsappHref, whatsappDisplay, 
   const company = [
     { href: `${base}/about`, label: dict.nav.about },
     { href: `${base}/ai-agents`, label: dict.nav.aiAgents },
+    { href: `${base}/talk`, label: dict.nav.translator },
     { href: `${base}/industries`, label: dict.nav.industries },
     { href: `${base}/gcc`, label: dict.nav.gcc },
     { href: `${base}/pricing`, label: dict.nav.pricing },

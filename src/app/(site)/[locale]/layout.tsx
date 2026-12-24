@@ -4,6 +4,7 @@ import { Inter, Noto_Kufi_Arabic } from "next/font/google";
 import "../../globals.css";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
+import { FloatingActions } from "@/components/layout/floating-actions";
 import { WhatsAppFloat } from "@/components/layout/whatsapp-float";
 import { ChatWidget } from "@/components/chat/chat-widget";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -113,8 +114,10 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
           siteName={settings.siteName}
           socials={settings.socials}
         />
-        <WhatsAppFloat href={whatsappHref} label={dict.hero.whatsapp} />
-        <ChatWidget locale={locale} t={dict.chat} whatsappHref={whatsappHref} />
+        <FloatingActions>
+          <WhatsAppFloat href={whatsappHref} label={dict.hero.whatsapp} />
+          <ChatWidget locale={locale} t={dict.chat} whatsappHref={whatsappHref} />
+        </FloatingActions>
       </body>
     </html>
   );
