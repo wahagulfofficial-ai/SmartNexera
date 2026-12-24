@@ -23,11 +23,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/contact",
     "/privacy-policy",
   ];
-  const now = new Date();
   return paths.flatMap((path) =>
     locales.map((locale) => ({
       url: `${siteConfig.url}/${locale}${path}`,
-      lastModified: now,
       changeFrequency: path === "" ? ("weekly" as const) : ("monthly" as const),
       priority: path === "" ? 1 : path.startsWith("/services") ? 0.8 : 0.6,
       alternates: { languages: Object.fromEntries(locales.map((l) => [l, `${siteConfig.url}/${l}${path}`])) },

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site";
+import { BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { notFound } from "next/navigation";
 import { Mail, MapPin } from "lucide-react";
 import { PageHero } from "@/components/sections/page-hero";
@@ -15,7 +17,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/contact"
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const t = getDictionary(locale).contactPage;
-  return pageMetadata({ locale, path: "/contact", title: t.title, description: t.description });
+  return pageMetadata({ locale, path: "/contact", title: t.metaTitle, description: t.description });
 }
 
 const quickTopics: { topic: WhatsAppTopic; en: string; ar: string }[] = [
@@ -35,6 +37,12 @@ export default async function ContactPage({ params }: PageProps<"/[locale]/conta
   const [settings, services] = await Promise.all([getSettings(), getServices()]);
   return (
     <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: dict.nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: dict.nav.contact, url: `${siteConfig.url}/${locale}/contact` },
+        ]}
+      />
       <PageHero eyebrow={dict.nav.contact} title={t.title} text={t.description} />
       <section className="py-16">
         <Container className="grid gap-8 lg:grid-cols-3">

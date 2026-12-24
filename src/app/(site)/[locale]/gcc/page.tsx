@@ -4,7 +4,7 @@ import { PageHero } from "@/components/sections/page-hero";
 import { GccGrid } from "@/components/sections/gcc-section";
 import { Cta } from "@/components/sections/cta";
 import { Container } from "@/components/ui/container";
-import { JsonLd } from "@/components/seo/json-ld";
+import { BreadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { isLocale } from "@/lib/i18n/config";
 import { getSettings } from "@/lib/content";
@@ -27,6 +27,12 @@ export default async function GccPage({ params }: PageProps<"/[locale]/gcc">) {
   const settings = await getSettings();
   return (
     <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: dict.nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: dict.nav.gcc, url: `${siteConfig.url}/${locale}/gcc` },
+        ]}
+      />
       <JsonLd
         data={{
           "@context": "https://schema.org",

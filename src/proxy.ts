@@ -52,8 +52,35 @@ async function handleAdmin(request: NextRequest, area: "admin" | "app" = "admin"
   return response;
 }
 
+/**
+ * Old production addresses that should send visitors and search engines to
+ * the main site address (NEXT_PUBLIC_SITE_URL) with a permanent redirect, so
+ * Google indexes one copy of the site. Preview deployments are not affected.
+ */
+const LEGACY_HOSTS = new Set(["smart-nexera.vercel.app"]);
+
+function canonicalHostRedirect(request: NextRequest) {
+  const host = (request.headers.get("host") ?? "").toLowerCase();
+  if (!LEGACY_HOSTS.has(host)) return null;
+  const site = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!site) return null;
+  let target: URL;
+  try {
+    target = new URL(site);
+  } catch {
+    return null;
+  }
+  if (target.host === host) return null;
+  const url = new URL(request.nextUrl.pathname + request.nextUrl.search, target.origin);
+  return NextResponse.redirect(url, 308);
+}
+
 export async function proxy(request: NextRequest) {
+  const legacy = canonicalHostRedirect(request);
+  if (legacy) return legacy;
+
   const { pathname } = request.nextUrl;
+  if (pathname === "/robots.txt" || pathname === "/sitemap.xml") return NextResponse.next();
 
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     return handleAdmin(request);
@@ -74,5 +101,8 @@ export const config = {
   matcher: [
     // Skip API routes, Next internals and files with an extension (images, robots.txt, sitemap.xml...)
     "/((?!api|_next/static|_next/image|.*\\..*).*)",
+    // robots.txt and sitemap.xml too, so the old address redirects them as well
+    "/robots.txt",
+    "/sitemap.xml",
   ],
 };

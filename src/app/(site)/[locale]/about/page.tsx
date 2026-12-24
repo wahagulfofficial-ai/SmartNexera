@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site";
+import { BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { notFound } from "next/navigation";
 import { Check, Eye, Target } from "lucide-react";
 import { PageHero } from "@/components/sections/page-hero";
@@ -17,7 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/about">)
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const t = getDictionary(locale).aboutPage;
-  return pageMetadata({ locale, path: "/about", title: t.title, description: t.description });
+  return pageMetadata({ locale, path: "/about", title: t.metaTitle, description: t.description });
 }
 
 export default async function AboutPage({ params }: PageProps<"/[locale]/about">) {
@@ -28,6 +30,12 @@ export default async function AboutPage({ params }: PageProps<"/[locale]/about">
   const settings = await getSettings();
   return (
     <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: dict.nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: dict.nav.about, url: `${siteConfig.url}/${locale}/about` },
+        ]}
+      />
       <PageHero eyebrow={dict.nav.about} title={t.title} text={t.description} />
       <section className="py-16">
         <Container className="grid items-center gap-12 lg:grid-cols-2">

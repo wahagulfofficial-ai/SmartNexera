@@ -10,3 +10,6 @@ export const siteConfig = {
     white: "#FFFFFF",
   },
 } as const;
+
+/** Stable schema.org id so every page's structured data points to the same organization. */
+export const organizationId = `${siteConfig.url}/#organization`;

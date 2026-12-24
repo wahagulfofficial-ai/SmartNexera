@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site";
 import { notFound } from "next/navigation";
 import { PageHero } from "@/components/sections/page-hero";
 import { AgentCatalogue } from "@/components/sections/agent-catalogue";
@@ -9,13 +10,13 @@ import { isLocale, pick } from "@/lib/i18n/config";
 import { getAgents, getSettings } from "@/lib/content";
 import { whatsappLink } from "@/lib/whatsapp";
 import { pageMetadata } from "@/lib/seo";
-import { JsonLd } from "@/components/seo/json-ld";
+import { BreadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
 
 export async function generateMetadata({ params }: PageProps<"/[locale]/ai-agents">): Promise<Metadata> {
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const t = getDictionary(locale).agentsPage;
-  return pageMetadata({ locale, path: "/ai-agents", title: t.title, description: t.description });
+  return pageMetadata({ locale, path: "/ai-agents", title: t.metaTitle, description: t.description });
 }
 
 export default async function AiAgentsPage({ params }: PageProps<"/[locale]/ai-agents">) {
@@ -38,6 +39,12 @@ export default async function AiAgentsPage({ params }: PageProps<"/[locale]/ai-a
 
   return (
     <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: dict.nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: dict.nav.aiAgents, url: `${siteConfig.url}/${locale}/ai-agents` },
+        ]}
+      />
       <JsonLd
         data={{
           "@context": "https://schema.org",

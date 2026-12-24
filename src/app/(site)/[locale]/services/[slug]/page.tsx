@@ -16,8 +16,10 @@ import { serviceSlugs } from "@/lib/data/services";
 import { whatsappLink } from "@/lib/whatsapp";
 import { pageMetadata } from "@/lib/seo";
 import { DynamicIcon } from "@/components/ui/dynamic-icon";
-import { siteConfig } from "@/lib/site";
+import { organizationId, siteConfig } from "@/lib/site";
 import { gccCountries } from "@/lib/data/gcc";
+import { serviceFaqs } from "@/lib/data/service-faqs";
+import { Faq } from "@/components/sections/faq";
 
 export const dynamicParams = true;
 
@@ -33,7 +35,10 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/services
   const service = await getService(slug);
   if (!service) return {};
   const c = pick(service.content, locale)!;
-  return pageMetadata({ locale, path: `/services/${slug}`, title: c.title, description: c.short });
+  const suffix = getDictionary(locale).servicesPage.serviceTitleSuffix;
+  // Adds the location keywords people search with, unless the name already has them.
+  const title = /qatar|gcc|قطر|الخليج/i.test(c.title) ? c.title : `${c.title} ${suffix}`;
+  return pageMetadata({ locale, path: `/services/${slug}`, title, description: c.short });
 }
 
 export default async function ServicePage({ params }: PageProps<"/[locale]/services/[slug]">) {
@@ -45,6 +50,7 @@ export default async function ServicePage({ params }: PageProps<"/[locale]/servi
   const t = dict.servicesPage;
   const c = pick(service.content, locale)!;
   const wa = whatsappLink(settings.whatsappNumber, service.whatsappTopic, locale);
+  const faqs = pick(serviceFaqs[slug], locale) ?? [];
 
   return (
     <>
@@ -53,8 +59,10 @@ export default async function ServicePage({ params }: PageProps<"/[locale]/servi
           "@context": "https://schema.org",
           "@type": "Service",
           name: c.title,
+          serviceType: c.title,
           description: c.description,
-          provider: { "@type": "Organization", name: settings.siteName, url: siteConfig.url },
+          inLanguage: locale,
+          provider: { "@type": "Organization", "@id": organizationId, name: settings.siteName, url: siteConfig.url },
           areaServed: gccCountries.map((c) => ({ "@type": "Country", name: c.name.en })),
           url: `${siteConfig.url}/${locale}/services/${slug}`,
         }}
@@ -124,6 +132,15 @@ export default async function ServicePage({ params }: PageProps<"/[locale]/servi
           </aside>
         </Container>
       </section>
+
+      {faqs.length > 0 && (
+        <section className="py-10">
+          <Container>
+            <h2 className="mb-8 text-center text-2xl font-bold">{dict.sections.faqTitle}</h2>
+            <Faq items={faqs} />
+          </Container>
+        </section>
+      )}
 
       <section id="inquiry" className="scroll-mt-24 py-10">
         <Container className="max-w-4xl">

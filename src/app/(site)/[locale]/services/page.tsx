@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site";
+import { BreadcrumbJsonLd } from "@/components/seo/json-ld";
 import { notFound } from "next/navigation";
 import { PageHero } from "@/components/sections/page-hero";
 import { ServiceCard } from "@/components/sections/service-card";
@@ -14,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/services
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const t = getDictionary(locale).servicesPage;
-  return pageMetadata({ locale, path: "/services", title: t.title, description: t.description });
+  return pageMetadata({ locale, path: "/services", title: t.metaTitle, description: t.description });
 }
 
 export default async function ServicesPage({ params }: PageProps<"/[locale]/services">) {
@@ -24,6 +26,12 @@ export default async function ServicesPage({ params }: PageProps<"/[locale]/serv
   const [services, settings] = await Promise.all([getServices(), getSettings()]);
   return (
     <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: dict.nav.home, url: `${siteConfig.url}/${locale}` },
+          { name: dict.nav.services, url: `${siteConfig.url}/${locale}/services` },
+        ]}
+      />
       <PageHero eyebrow={dict.nav.services} title={dict.servicesPage.title} text={dict.servicesPage.description} />
       <section className="py-16">
         <Container>

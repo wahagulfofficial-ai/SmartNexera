@@ -25,6 +25,8 @@ export const en = {
   hero: {
     badge: "Based in Qatar · Serving all GCC countries",
     title: "Your Business. Smarter with AI.",
+    /** Second line of the home H1: the search terms the page should rank for */
+    keywords: "AI chatbots, AI agents and websites for businesses in Qatar and the GCC",
     description:
       "We build modern websites, intelligent AI employees and smart business automation systems to help businesses save time, serve customers 24/7 and grow faster.",
     exploreAi: "Explore AI Solutions",
@@ -130,6 +132,9 @@ export const en = {
   ],
   servicesPage: {
     title: "Our Services",
+    metaTitle: "AI, Chatbot and Website Services in Qatar",
+    /** Added to each service name in the browser title, e.g. "AI Chatbots in Qatar and the GCC" */
+    serviceTitleSuffix: "in Qatar and the GCC",
     description: "Websites, AI chatbots, AI digital employees, AI agents and business automation designed around your business.",
     benefits: "Benefits",
     features: "Features",
@@ -140,6 +145,7 @@ export const en = {
   },
   agentsPage: {
     title: "AI Agent Catalogue",
+    metaTitle: "AI Agents for Businesses in Qatar and the GCC",
     description: "20 ready-to-configure AI agents for customer service, sales, operations and more.",
     searchPlaceholder: "Search agents...",
     noResults: "No agents match your search.",
@@ -148,6 +154,7 @@ export const en = {
   },
   aboutPage: {
     title: "About SmartNexera",
+    metaTitle: "About Us: AI and Web Agency in Doha, Qatar",
     description: "We help businesses grow with modern websites, AI and automation.",
     storyTitle: "Who we are",
     story:
@@ -161,6 +168,7 @@ export const en = {
   },
   industriesPage: {
     title: "Industry Solutions",
+    metaTitle: "AI Solutions by Industry in Qatar and the GCC",
     description: "Websites, AI agents and automation tailored to how your industry works.",
   },
   gccPage: {
@@ -181,6 +189,7 @@ export const en = {
   },
   pricingPage: {
     title: "Pricing",
+    metaTitle: "AI Chatbot and Website Pricing in Qatar",
     description: "Flexible packages for websites, AI chatbots, AI agents and automation.",
     contactForPricing: "Contact for Pricing",
     getQuote: "Get a quote",
@@ -190,6 +199,7 @@ export const en = {
   },
   contactPage: {
     title: "Contact Us",
+    metaTitle: "Contact Our AI and Website Team in Qatar",
     description: "Tell us about your business and we will get back to you shortly.",
     whatsappTitle: "Chat on WhatsApp",
     whatsappText: "The fastest way to reach us.",

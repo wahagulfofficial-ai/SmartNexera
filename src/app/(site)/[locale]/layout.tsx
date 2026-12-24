@@ -13,7 +13,7 @@ import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { getDir, isLocale, locales, pick } from "@/lib/i18n/config";
 import { getServices, getSettings } from "@/lib/content";
 import { formatWhatsAppDisplay, whatsappLink } from "@/lib/whatsapp";
-import { siteConfig } from "@/lib/site";
+import { organizationId, siteConfig } from "@/lib/site";
 import { pageMetadata } from "@/lib/seo";
 import { gccCountries } from "@/lib/data/gcc";
 
@@ -56,9 +56,13 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
   const whatsappHref = whatsappLink(settings.whatsappNumber, "general", locale);
   const serviceLinks = services.map((s) => ({ slug: s.slug, title: pick(s.content, locale)!.title }));
 
+  // Social profiles tell search engines which accounts belong to the brand.
+  const sameAs = Object.values(settings.socials ?? {}).filter((u): u is string => typeof u === "string" && /^https?:\/\//.test(u));
+
   const orgJsonLd = {
     "@context": "https://schema.org",
     "@type": "Organization",
+    "@id": organizationId,
     name: settings.siteName,
     url: siteConfig.url,
     logo: settings.logoUrl || `${siteConfig.url}/icon.svg`,
@@ -75,15 +79,17 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
       },
     ],
     ...(settings.contactEmail ? { email: settings.contactEmail } : {}),
+    ...(sameAs.length ? { sameAs } : {}),
   };
 
   const websiteJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": `${siteConfig.url}/${locale}#website`,
     name: settings.siteName,
     url: `${siteConfig.url}/${locale}`,
     inLanguage: locale === "ar" ? "ar" : "en",
-    publisher: { "@type": "Organization", name: settings.siteName, url: siteConfig.url },
+    publisher: { "@id": organizationId },
   };
 
   return (
