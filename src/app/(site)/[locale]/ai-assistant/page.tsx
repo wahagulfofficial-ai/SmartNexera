@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
-  Briefcase, Calculator, CheckCircle2, ClipboardList, HardHat, Headphones, LayoutDashboard, Lock, ShoppingCart, Sparkles, UserCog, Users, Wrench,
+  Briefcase, Calculator, CheckCircle2, ClipboardList, HardHat, Headphones, LayoutDashboard, Lock, ShoppingCart, UserCog, Users, Wrench,
+  Building, Cable, Cog, Cpu, Droplets, Fan, Gauge,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHero } from "@/components/sections/page-hero";
@@ -14,7 +15,8 @@ import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { pageMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 import { getWorkspaceDictionary } from "@/lib/workspace/i18n";
-import { JOB_ROLE_KEYS, ROLE_PACKS, INDUSTRIES, INDUSTRY_LABELS, type BuiltInJobRole } from "@/lib/workspace/role-packs";
+import { FM_ROLE_KEYS, GENERAL_ROLE_KEYS, ROLE_PACKS, INDUSTRIES, INDUSTRY_LABELS } from "@/lib/workspace/role-packs";
+import { DEPARTMENTS, DEPARTMENT_PACKS, type Department } from "@/lib/fm/departments";
 import { getPublicPlan } from "@/lib/workspace/plan";
 import { formatMoney } from "@/lib/workspace/billing";
 
@@ -27,7 +29,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/ai-assis
   return pageMetadata({ locale, path: "/ai-assistant", title: t.metaTitle, description: t.metaDescription });
 }
 
-const ROLE_ICONS: Record<BuiltInJobRole, LucideIcon> = {
+const ROLE_ICONS: Record<Exclude<(typeof GENERAL_ROLE_KEYS)[number], "other">, LucideIcon> = {
   ceo: Briefcase,
   general_manager: LayoutDashboard,
   department_manager: Users,
@@ -39,7 +41,9 @@ const ROLE_ICONS: Record<BuiltInJobRole, LucideIcon> = {
   procurement: ShoppingCart,
   finance: Calculator,
   sales_service: Headphones,
-  other: Sparkles,
+};
+const DEPARTMENT_ICONS: Record<Department, LucideIcon> = {
+  electrical: Cable, mechanical: Cog, hvac: Fan, bms: Cpu, instrumentation: Gauge, plumbing: Droplets, civil: Building,
 };
 
 export default async function AiAssistantPage({ params }: PageProps<"/[locale]/ai-assistant">) {
@@ -96,7 +100,7 @@ export default async function AiAssistantPage({ params }: PageProps<"/[locale]/a
           <h2 className="text-center text-3xl font-bold">{t.rolesTitle}</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-slate-400">{t.rolesSubtitle}</p>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {JOB_ROLE_KEYS.filter((k) => k !== "other").map((k) => {
+            {GENERAL_ROLE_KEYS.filter((k) => k !== "other").map((k) => {
               const Icon = ROLE_ICONS[k];
               const pack = ROLE_PACKS[k];
               return (
@@ -117,6 +121,32 @@ export default async function AiAssistantPage({ params }: PageProps<"/[locale]/a
           <p className="mt-8 text-center text-sm text-slate-400">
             {INDUSTRIES.filter((i) => i !== "other").map((i) => INDUSTRY_LABELS[i][locale] ?? INDUSTRY_LABELS[i].en).join(" · ")}
           </p>
+        </Container>
+      </section>
+
+      <section id="facility" className="scroll-mt-24 border-t border-white/5 py-16 sm:py-20">
+        <Container>
+          <h2 className="text-center text-3xl font-bold">{t.fmTitle}</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-center text-slate-400">{t.fmSubtitle}</p>
+          <ul className="mt-10 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            {DEPARTMENTS.map((d) => {
+              const Icon = DEPARTMENT_ICONS[d];
+              const pack = DEPARTMENT_PACKS[d];
+              return (
+                <li key={d} className="flex gap-3 border-t border-white/10 pt-4">
+                  <Icon className="mt-0.5 h-5 w-5 shrink-0 text-cyan" />
+                  <div>
+                    <h3 className="font-semibold">{pack.label[locale] ?? pack.label.en}</h3>
+                    <p className="mt-1 text-sm text-slate-300">{pack.summary[locale] ?? pack.summary.en}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mx-auto mt-10 max-w-4xl text-center text-sm text-slate-300">
+            <strong className="text-white">{t.fmRolesTitle}:</strong> {FM_ROLE_KEYS.map((k) => ROLE_PACKS[k].label[locale] ?? ROLE_PACKS[k].label.en).join(" · ")}
+          </p>
+          <p className="mx-auto mt-3 max-w-3xl text-center text-sm text-slate-400">{t.fmAdvisory}</p>
         </Container>
       </section>
 

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { getServerClient } from "@/lib/supabase/server";
 import { safeNext } from "@/lib/workspace/safe-next";
+import { saveSignUpDetails } from "@/lib/workspace/sign-up-details";
 
 /**
  * Email verification, magic links and password reset land here.
@@ -29,5 +30,6 @@ export async function GET(request: NextRequest) {
   } else {
     return fail;
   }
+  await saveSignUpDetails(supabase);
   return NextResponse.redirect(new URL(next, url.origin));
 }

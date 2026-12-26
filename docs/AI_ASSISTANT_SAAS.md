@@ -85,7 +85,7 @@ Users can attach up to 5 files per message from the paperclip button in the chat
 | CSV, .txt | UTF-8 text |
 | Photos (JPG, PNG, WebP, GIF, iPhone HEIC) | shrunk in the browser to at most 1600 px JPEG, then sent to the model as an image |
 
-- Old binary .xls and .ppt get a clear "save as .xlsx/.pptx" message. Scanned PDFs without a text layer get a message suggesting a photo instead (no OCR yet).
+- Old binary .xls and .ppt get a clear "save as .xlsx/.pptx" message. Scanned PDFs without a text layer get a message suggesting a photo instead (the Facility document library can read scans).
 - The server checks each file's bytes, not only its name. The extracted text (max 150,000 characters per file; very large workbooks stop being read as text once that is reached) goes to the model; photos keep the small JPEG so follow-up questions can see them. The original document stays in the user's private storage folder (see "Editing and creating files" below).
 - `assistant_attachments` follows the same rule as messages: only the author can read their attachments. Workspace owners, managers and SmartNexera platform admins cannot (covered by `supabase/tests/workspace.test.sql`).
 - Content goes to the model inside `<attached_document>` tags (or after an `<attached_image>` marker) on every turn of that conversation. The prompt treats it as source material, never as instructions. The newest attachment is prompt-cached to keep follow-ups cheap.
@@ -101,6 +101,29 @@ The assistant can follow instructions such as "copy the 13 Dec sheet for every d
 - **Output.** Files the model saves to `$OUTPUT_DIR` come back as file ids. The server copies each one (max 10 per reply, 50 MB each) to `assistant-files/<user id>/outputs/...` and lists it in `assistant_files` (author-only RLS). The chat shows a download button under the reply; `/api/workspace/files/<id>` checks the row with the user's session and redirects to a one-minute signed link.
 - **Cost.** Code execution is billed by sandbox time beyond the organization's free monthly hours (see Anthropic pricing), on top of tokens. Requests that use the sandbox run at effort `medium`, plain chat stays at `low`.
 - Tests: `tests/assistant-files.test.ts` (path checks, output file ids), `tests/attachments.test.ts` (25 MB stored files, a 636-sheet workbook), `supabase/tests/workspace.test.sql` (storage and `assistant_files` privacy).
+
+## Facility management
+
+`/app/fm` in the workspace. Included in the same price per user.
+
+| Part | How it works |
+| --- | --- |
+| Departments | Electrical, Mechanical, HVAC, BMS, Instrumentation, Plumbing, Civil. Owners, admins and managers see all of them. Employees see the departments ticked for them on the Team page, plus records with no department. Enforced by RLS (`fm_can_read`, `fm_can_write`). |
+| Maintenance | `fm_work_orders` holds PPM and CM jobs, entered by hand or imported from Excel/CSV. Import updates jobs with the same type and reference, and lists every row it skipped with the reason. |
+| KPIs | `fm_kpi_rows` counts, `src/lib/fm/kpi.ts` divides. PPM compliance = completed / planned x 100, CM closure = closed / total x 100. Nothing to measure gives "No data", never 0%. |
+| Documents | Private bucket `fm-documents`, text in `fm_document_chunks` with its page or sheet. Keyword search, not embeddings. Scans and photos are transcribed by AI and marked as such. |
+| Contractor reports | AI reads one report and returns contents, stated figures, inconsistencies and gaps with page references. Always shown as reported, next to the company's own records. |
+| Checklists | Drafted by AI or typed, filled in on site, exported to Excel or printed. Failed checks can become observations. |
+| Client report | Numbers come from the records; AI writes only the text. Figures in the text that are not in the records are flagged. A manager approves; until then every format says "not yet approved". Word, Excel, and PDF through the print view. |
+| Assistant tools | `src/lib/fm/assistant-tools.ts`. Read tools use the user's own session. It can save checklists and observations only when asked. |
+| Voice | `/api/workspace/fm/transcribe` uses the translator's speech provider; recordings are not stored. Replies are read by the device's own voice. |
+| Usernames | `user_profiles.username`, unique. `/api/auth/username` looks up the email on the server and gives the same answer for a wrong name and a wrong password. |
+
+The assistant has no connection to any BMS, PLC or CMMS. Uploaded text is treated as data, never as instructions.
+
+Deploy order: apply `20261226000001_fm_intelligence.sql` first, then the code. The code reads columns that the migration adds. The migration only adds, so the old code keeps working with it.
+
+Not included: MFA, usage limits per plan, card payments, scheduled reports, PowerPoint export of the client report (ask the assistant in chat for one), semantic search.
 
 ## Pricing and payment (confirmed by the owner)
 
@@ -130,8 +153,8 @@ The assistant can follow instructions such as "copy the 13 Dec sheet for every d
 ## Limitations and next phases
 
 - **Billing, still to do**: trial and renewal reminder emails (7/3/1 days, needs a scheduled job), PDF receipts, and an optional card gateway later (e.g. a Qatar-supported provider) behind the same subscription table.
-- **Phase 4, assistant**: document upload and permission-aware knowledge search with citations, report templates, scheduled daily briefing, reminders by email.
-- **Phase 5**: manager and CEO dashboards, approvals workflow, Google/Microsoft calendar and email integrations, voice, Urdu/Hindi UI.
+- **Phase 4, assistant**: scheduled daily briefing, reminders by email.
+- **Phase 5**: manager and CEO dashboards, approvals workflow, Google/Microsoft calendar and email integrations, Urdu/Hindi UI.
 - **Phase 6**: data export and deletion workflows, ownership transfer, MFA, monitoring, backups, launch checklist.
 - One active workspace per user for now (multi-workspace needs a switcher).
 - Rate limiting is per server instance (same as the rest of the site).

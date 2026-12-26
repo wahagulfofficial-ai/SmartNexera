@@ -6,6 +6,7 @@ import { getServerClient } from "@/lib/supabase/server";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { effectiveStatus, planFromRow, type Plan, type Subscription, type SubscriptionStatus } from "./billing";
 import type { AccessRole, CustomJobRole } from "./role-packs";
+import { isDepartment, type Department } from "@/lib/fm/departments";
 
 export type Workspace = {
   id: string;
@@ -26,6 +27,8 @@ export type Member = {
   departmentId: string | null;
   fullName: string | null;
   title: string | null;
+  /** Technical departments this member was given. Managers and above see all. */
+  fmDepartments: Department[];
 };
 
 /** UI locale for the app: the NEXT_LOCALE cookie (set by the site), else English. */
@@ -52,7 +55,7 @@ export const requireMember = cache(async () => {
   const { supabase, user, locale } = await requireUser();
   const { data: m } = await supabase
     .from("workspace_members")
-    .select("id, user_id, workspace_id, access_role, job_role, department_id, full_name, title")
+    .select("id, user_id, workspace_id, access_role, job_role, department_id, full_name, title, fm_departments")
     .eq("user_id", user.id)
     .eq("status", "active")
     .maybeSingle();
@@ -91,6 +94,7 @@ export const requireMember = cache(async () => {
     departmentId: m.department_id,
     fullName: m.full_name,
     title: m.title,
+    fmDepartments: ((m.fm_departments ?? []) as string[]).filter(isDepartment),
   };
   const status: SubscriptionStatus = effectiveStatus(subscription, workspace.status, new Date(), plan.graceDays);
   const isAdmin = member.accessRole === "owner" || member.accessRole === "admin";

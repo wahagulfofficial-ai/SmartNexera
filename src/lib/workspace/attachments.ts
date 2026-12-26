@@ -230,7 +230,8 @@ export async function extractFile(file: File, maxBytes: number = MAX_FILE_BYTES)
   try {
     if (fileType === "pdf") {
       const { extractText, getDocumentProxy } = await import("unpdf");
-      const pdf = await getDocumentProxy(bytes);
+      // The PDF reader takes over the memory it is given, and the caller still needs the original bytes.
+      const pdf = await getDocumentProxy(new Uint8Array(bytes));
       const out = await extractText(pdf, { mergePages: false });
       pageCount = out.totalPages;
       raw = out.text.map((t, i) => `[Page ${i + 1}]\n${t}`).join("\n\n");

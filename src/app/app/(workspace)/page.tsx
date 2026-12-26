@@ -4,6 +4,7 @@ import { isoFromNow } from "@/lib/workspace/time";
 import { CheckCircle2, Circle, MessageSquare } from "lucide-react";
 import { requireMember } from "@/lib/workspace/context";
 import { getWorkspaceDictionary } from "@/lib/workspace/i18n";
+import { getFmDictionary } from "@/lib/fm/i18n";
 import { canUseAssistant } from "@/lib/workspace/billing";
 import { ROLE_PACKS, isBuiltInJobRole } from "@/lib/workspace/role-packs";
 import { WorkspaceAssistantChat } from "@/components/workspace/assistant-chat";
@@ -17,6 +18,7 @@ export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
   const sp = await searchParams;
   const { supabase, member, workspace, user, status, locale } = await requireMember();
   const t = getWorkspaceDictionary(locale).app;
+  const ask = typeof sp.ask === "string" ? sp.ask.slice(0, 500) : "";
   const c = typeof sp.c === "string" && /^[0-9a-f-]{36}$/.test(sp.c) ? sp.c : null;
 
   // Overdue tasks and tasks due in the next 24 hours.
@@ -65,7 +67,7 @@ export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
       <h1 className="mb-6 text-2xl font-bold">{t.hello(member.fullName?.split(" ")[0] ?? "")}</h1>
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
         <WorkspaceAssistantChat
-          key={c ?? "new"}
+          key={c ?? `new-${ask}`}
           labels={{
             assistantTitle: t.assistantTitle,
             newChat: t.newChat,
@@ -85,6 +87,8 @@ export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
             download: t.download,
             workingOnFiles: t.workingOnFiles,
             fileErrors: t.fileErrors,
+            openRecord: getFmDictionary(locale).voice.openRecord,
+            voice: getFmDictionary(locale).voice,
           }}
           starters={starters}
           initialMessages={(msgs ?? []).map((m) => ({
@@ -94,6 +98,7 @@ export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
             outputs: outputsByMessage.get(m.id),
           }))}
           conversationId={c}
+          initialInput={ask}
           disabled={!canUseAssistant(status)}
         />
         <div className="space-y-6">

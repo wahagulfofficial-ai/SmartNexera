@@ -17,7 +17,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
 
   return (
     <div className="lg:flex">
-      <aside className="border-b border-white/10 bg-navy-800/60 p-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-e">
+      <aside className="border-b print:hidden border-white/10 bg-navy-800/60 p-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-e">
         <div className="mb-4 flex items-center justify-between gap-3 lg:mb-6">
           <Link href="/app" className="flex min-w-0 items-center gap-2.5">
             <LogoMark className="h-8 w-8 shrink-0" />
@@ -49,20 +49,20 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           </form>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-4 sm:p-8">
+      <main className="min-w-0 flex-1 p-4 sm:p-8 print:p-0">
         {status === "trialing" && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan/20 bg-cyan/5 px-4 py-2.5 text-sm text-cyan">
+          <div className="mb-6 flex flex-wrap items-center justify-between print:hidden gap-2 rounded-xl border border-cyan/20 bg-cyan/5 px-4 py-2.5 text-sm text-cyan">
             <span>{t.trialBanner(days)}</span>
             {isAdmin && <Link href="/app/billing" className="font-semibold underline-offset-4 hover:underline">{t.upgrade}</Link>}
           </div>
         )}
         {status === "expired" && (
-          <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <div className="mb-6 rounded-xl border print:hidden border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
             {t.expiredBanner} {isAdmin && <Link href="/app/billing" className="font-semibold underline">{t.upgrade}</Link>}
           </div>
         )}
         {status === "suspended" && (
-          <div className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{t.suspendedBanner}</div>
+          <div className="mb-6 rounded-xl border print:hidden border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{t.suspendedBanner}</div>
         )}
         {children}
       </main>
