@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, CheckSquare, CreditCard, Settings, UserRound, Users } from "lucide-react";
+import { Building2, CalendarCheck, CheckSquare, CreditCard, Settings, UserRound, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 type Item = { href: string; label: string; icon: LucideIcon; admin?: boolean };
 
-export function AppNav({ labels, isAdmin }: { labels: Record<"myDay" | "tasks" | "team" | "billing" | "settings" | "account", string>; isAdmin: boolean }) {
+export function AppNav({ labels, isAdmin }: { labels: Record<"myDay" | "tasks" | "facility" | "team" | "billing" | "settings" | "account", string>; isAdmin: boolean }) {
   const pathname = usePathname();
   const items: Item[] = [
     { href: "/app", label: labels.myDay, icon: CalendarCheck },
     { href: "/app/tasks", label: labels.tasks, icon: CheckSquare },
+    { href: "/app/fm", label: labels.facility, icon: Building2 },
     { href: "/app/team", label: labels.team, icon: Users, admin: true },
     { href: "/app/billing", label: labels.billing, icon: CreditCard, admin: true },
     { href: "/app/settings", label: labels.settings, icon: Settings, admin: true },

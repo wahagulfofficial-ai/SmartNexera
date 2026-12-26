@@ -5,6 +5,8 @@ import { getServerClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { buildAssistantPrompt } from "@/lib/workspace/prompt";
+import { FM_TOOLS, isFmTool, runFmTool } from "@/lib/fm/assistant-tools";
+import { DEPARTMENTS, isDepartment } from "@/lib/fm/departments";
 import {
   AttachmentError,
   MAX_FILES_PER_MESSAGE,
@@ -34,8 +36,8 @@ export const maxDuration = 300;
 const TIME_BUDGET_MS = 230_000;
 
 const MODEL = process.env.ASSISTANT_AI_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
-const MAX_TOOL_ROUNDS = 3;
-const MAX_ROUNDS = 10; // tool rounds plus sandbox pauses
+const MAX_TOOL_ROUNDS = 6;
+const MAX_ROUNDS = 12; // tool rounds plus sandbox pauses
 const CONTAINER_DAYS = 29;
 const HISTORY = 30;
 
@@ -146,7 +148,7 @@ export async function POST(request: Request) {
   // Membership, workspace and access are read with the user's own session, so RLS applies.
   const { data: member } = await supabase
     .from("workspace_members")
-    .select("workspace_id, access_role, job_role, full_name, title, department_id")
+    .select("workspace_id, access_role, job_role, full_name, title, department_id, fm_departments")
     .eq("user_id", user.id)
     .eq("status", "active")
     .maybeSingle();
@@ -374,12 +376,14 @@ export async function POST(request: Request) {
     jobRole: member.job_role,
     accessRole: member.access_role,
     department: (dept as { name?: string } | null)?.name ?? null,
+    fmDepartments: member.access_role === "employee" ? ((member.fm_departments ?? []) as string[]).filter(isDepartment) : [...DEPARTMENTS],
     customRole: customRole as { key: string; label: string; responsibilities: string | null } | null,
   });
 
   const started = Date.now();
   let reply = "";
   const outputIds: string[] = [];
+  const links: string[] = [];
   let tasksChanged = false;
   let inputTokens = 0;
   let outputTokens = 0;
@@ -396,7 +400,7 @@ export async function POST(request: Request) {
       fallbacks: "default" as const,
       output_config: { effort: useSandbox ? ("medium" as const) : ("low" as const) },
       system: [{ type: "text" as const, text: system, cache_control: { type: "ephemeral" as const } }],
-      tools: [...tools, CODE_EXECUTION_TOOL],
+      tools: [...tools, ...FM_TOOLS, CODE_EXECUTION_TOOL],
       tool_choice: { type: "auto" as const },
       messages: convo,
       ...(containerId ? { container: containerId } : {}),
@@ -485,6 +489,10 @@ export async function POST(request: Request) {
             .order("due_at", { ascending: true, nullsFirst: false })
             .limit(limit);
           results.push({ type: "tool_result", tool_use_id: tool.id, content: JSON.stringify(data ?? []) });
+        } else if (isFmTool(tool.name)) {
+          const a = await runFmTool(tool.name, tool.input, { supabase, ws, userId: user.id, timeZone: workspace.time_zone });
+          if (a.link && !links.includes(a.link)) links.push(a.link);
+          results.push({ type: "tool_result", tool_use_id: tool.id, content: a.content, is_error: a.isError });
         } else {
           results.push({ type: "tool_result", tool_use_id: tool.id, content: "Unknown tool", is_error: true });
         }
@@ -566,5 +574,6 @@ export async function POST(request: Request) {
     tasksChanged,
     attachments: extracted.map((f) => f.fileName),
     files: created,
+    links,
   });
 }

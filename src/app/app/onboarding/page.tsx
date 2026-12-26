@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/workspace/context";
 import { getWorkspaceDictionary } from "@/lib/workspace/i18n";
-import { JOB_ROLE_KEYS, ROLE_PACKS } from "@/lib/workspace/role-packs";
+import { isBuiltInJobRole } from "@/lib/workspace/role-packs";
+import { saveSignUpDetails, type SignUpDetails } from "@/lib/workspace/sign-up-details";
+import { DEPARTMENTS, departmentLabel } from "@/lib/fm/departments";
+import { JobRoleOptions } from "@/components/workspace/job-role-options";
 import { AppFlash } from "@/components/workspace/flash";
 import { WorkspaceFields } from "@/components/workspace/workspace-fields";
 import { Card, Field, SubmitButton, inputClass } from "@/components/admin/ui";
@@ -19,7 +22,9 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/app/o
   if (existing) redirect("/app");
   const dict = getWorkspaceDictionary(locale);
   const t = dict.app.onboarding;
-  const name = (user.user_metadata?.full_name as string | undefined) ?? "";
+  await saveSignUpDetails(supabase);
+  const meta = (user.user_metadata ?? {}) as Partial<SignUpDetails> & { full_name?: string };
+  const name = meta.full_name ?? "";
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
@@ -35,12 +40,18 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/app/o
       ) : (
         <Card>
           <form action={createWorkspace} className="space-y-3">
-            <WorkspaceFields labels={t} locale={locale} />
+            <WorkspaceFields labels={t} locale={locale} defaults={{ name: meta.company, country: meta.country }} />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t.yourName}><input name="fullName" defaultValue={name} maxLength={120} className={inputClass} /></Field>
               <Field label={t.yourRole}>
-                <select name="jobRole" defaultValue="ceo" className={inputClass}>
-                  {JOB_ROLE_KEYS.map((k) => <option key={k} value={k}>{ROLE_PACKS[k].label[locale] ?? ROLE_PACKS[k].label.en}</option>)}
+                <select name="jobRole" defaultValue={meta.job_role && isBuiltInJobRole(meta.job_role) ? meta.job_role : "fm_manager"} className={inputClass}>
+                  <JobRoleOptions locale={locale} labels={dict.auth} />
+                </select>
+              </Field>
+              <Field label={dict.auth.department}>
+                <select name="technicalDepartment" defaultValue={meta.department ?? ""} className={inputClass}>
+                  <option value="">{dict.auth.noDepartment}</option>
+                  {DEPARTMENTS.map((d) => <option key={d} value={d}>{departmentLabel(d, locale)}</option>)}
                 </select>
               </Field>
             </div>

@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Download, FileText, Loader2, Lock, Paperclip, Plus, Send, Sparkles, X } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, FileText, Loader2, Lock, Paperclip, Plus, Send, Sparkles, X } from "lucide-react";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { MicButton, ReadAloud, type VoiceLabels } from "./chat-voice";
 
 export type ChatOutput = { id: string; name: string };
-type Msg = { role: "user" | "assistant"; content: string; files?: string[]; outputs?: ChatOutput[] };
+type Msg = { role: "user" | "assistant"; content: string; files?: string[]; outputs?: ChatOutput[]; links?: string[] };
 
 const MAX_FILES = 5;
 /** Photos travel with the message, so they share the ~4.5 MB request limit. */
@@ -115,6 +117,9 @@ export type ChatLabels = {
   workingOnFiles: string;
   /** Use {name} for the file name. */
   fileErrors: { too_large: string; unsupported: string; old_format: string; empty: string; unreadable: string; too_many: string };
+  /** For records the assistant saved in the Facility section. */
+  openRecord: string;
+  voice: VoiceLabels;
 };
 
 /** Bold (**text**) and line breaks only; everything else is plain text. */
@@ -133,18 +138,21 @@ export function WorkspaceAssistantChat({
   starters,
   initialMessages,
   conversationId: initialConversationId,
+  initialInput = "",
   disabled,
 }: {
   labels: ChatLabels;
   starters: string[];
   initialMessages: Msg[];
   conversationId: string | null;
+  /** A prepared question from another page. The user sends it. */
+  initialInput?: string;
   disabled: boolean;
 }) {
   const router = useRouter();
   const [messages, setMessages] = useState<Msg[]>(initialMessages);
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialInput);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(disabled ? labels.chatExpired : null);
   const [files, setFiles] = useState<File[]>([]);
@@ -275,7 +283,8 @@ export function WorkspaceAssistantChat({
       const outputs: ChatOutput[] = Array.isArray(data.files)
         ? data.files.filter((f: unknown): f is ChatOutput => !!f && typeof (f as ChatOutput).id === "string" && typeof (f as ChatOutput).name === "string")
         : [];
-      setMessages((m) => [...m, { role: "assistant", content: data.reply, outputs }]);
+      const links: string[] = Array.isArray(data.links) ? data.links.filter((l: unknown) => typeof l === "string" && l.startsWith("/app/fm/")) : [];
+      setMessages((m) => [...m, { role: "assistant", content: data.reply, outputs, links }]);
       if (data.tasksChanged) router.refresh();
     } catch {
       setError(labels.chatError);
@@ -364,6 +373,11 @@ export function WorkspaceAssistantChat({
                   ))}
                 </ul>
               )}
+              {m.links?.map((href) => (
+                <Link key={href} href={href} className="mt-3 flex w-fit items-center gap-2 rounded-lg border border-cyan/30 bg-cyan/10 px-3 py-2 text-xs font-medium text-cyan hover:bg-cyan/20">
+                  {labels.openRecord} <ArrowRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                </Link>
+              ))}
               {m.role === "assistant" && (
                 <button
                   type="button"
@@ -374,6 +388,7 @@ export function WorkspaceAssistantChat({
                   {copiedIndex === i ? labels.copied : labels.copy}
                 </button>
               )}
+              {m.role === "assistant" && <ReadAloud text={m.content} labels={labels.voice} />}
             </div>
           </div>
         ))}
@@ -418,6 +433,12 @@ export function WorkspaceAssistantChat({
           >
             {preparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
           </button>
+          <MicButton
+            labels={labels.voice}
+            disabled={loading || disabled}
+            onError={setError}
+            onText={(text) => setInput((v) => `${v.trim()} ${text}`.trim().slice(0, 4000))}
+          />
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -427,7 +448,7 @@ export function WorkspaceAssistantChat({
             disabled={disabled}
             placeholder={labels.placeholder}
             aria-label={labels.placeholder}
-            className="min-h-[2.75rem] flex-1 resize-none rounded-xl border border-white/10 bg-navy px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-cyan/50 focus:outline-none disabled:opacity-50"
+            className="min-h-[2.75rem] min-w-0 flex-1 resize-none rounded-xl border border-white/10 bg-navy px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-cyan/50 focus:outline-none disabled:opacity-50"
           />
           <button
             type="submit"

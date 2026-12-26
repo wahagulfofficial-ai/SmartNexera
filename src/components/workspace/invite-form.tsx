@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { inviteMember, type InviteState } from "@/app/app/actions";
 import { inputClass } from "@/components/admin/ui";
@@ -10,13 +10,13 @@ type Option = { value: string; label: string };
 export function InviteForm({
   labels,
   accessRoles,
-  jobRoles,
+  jobRoleOptions,
   departments,
   errors,
 }: {
   labels: { name: string; email: string; accessRole: string; jobRole: string; department: string; none: string; sendInvite: string; copyLink: string; emailed: string; notEmailed: string };
   accessRoles: Option[];
-  jobRoles: Option[];
+  jobRoleOptions: ReactNode;
   departments: Option[];
   errors: Record<string, string>;
 }) {
@@ -36,7 +36,7 @@ export function InviteForm({
         <label className="block">
           <span className={field}>{labels.jobRole}</span>
           <select name="jobRole" defaultValue="other" className={inputClass}>
-            {jobRoles.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {jobRoleOptions}
           </select>
         </label>
       </div>

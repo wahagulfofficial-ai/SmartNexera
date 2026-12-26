@@ -12,7 +12,8 @@ export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage({ searchParams }: PageProps<"/app/account">) {
   const sp = await searchParams;
-  const { member, user, locale, customRoles } = await requireMember();
+  const { supabase, member, user, locale, customRoles } = await requireMember();
+  const { data: details } = await supabase.from("user_profiles").select("username, mobile, country").eq("user_id", user.id).maybeSingle();
   const dict = getWorkspaceDictionary(locale);
   const t = dict.app;
 
@@ -28,6 +29,13 @@ export default async function AccountPage({ searchParams }: PageProps<"/app/acco
         <form action={updateProfile} className="space-y-3">
           <Field label={t.account.fullName}><input name="fullName" defaultValue={member.fullName ?? ""} maxLength={120} className={inputClass} /></Field>
           <Field label={t.account.title_}><input name="title" defaultValue={member.title ?? ""} maxLength={120} className={inputClass} /></Field>
+          <Field label={dict.auth.username} hint={dict.auth.usernameHint}>
+            <input name="username" defaultValue={details?.username ?? ""} required={!!details?.username} maxLength={30} autoCapitalize="none" spellCheck={false} dir="ltr" className={inputClass} />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={dict.auth.mobile}><input name="mobile" type="tel" defaultValue={details?.mobile ?? ""} maxLength={30} dir="ltr" className={inputClass} /></Field>
+            <Field label={dict.auth.country}><input name="country" defaultValue={details?.country ?? ""} maxLength={60} className={inputClass} /></Field>
+          </div>
           <SubmitButton>{t.account.saveProfile}</SubmitButton>
         </form>
       </Card>

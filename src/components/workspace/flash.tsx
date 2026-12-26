@@ -13,6 +13,11 @@ const AR: Record<string, string> = {
   too_many_pending: "لديك عدة دفعات قيد المراجعة. يرجى انتظار التأكيد.",
   payments_not_configured: "الدفع غير مُعد بعد. يرجى التواصل معنا.",
   suspended: "مساحة العمل موقوفة.",
+  username_taken: "اسم المستخدم هذا مستخدم بالفعل. يرجى اختيار اسم آخر.",
+  invalid_username: "اسم المستخدم من 3 إلى 30 حرفاً: حروف إنجليزية صغيرة أو أرقام أو نقطة أو شرطة.",
+  duplicate_record: "يوجد سجل بهذا الاسم أو الرقم بالفعل.",
+  dates_order: "لا يمكن أن يكون تاريخ الاستجابة أو الإنجاز قبل تاريخ البلاغ.",
+  invalid_status: "تم تغيير حالة هذا التقرير. حدّث الصفحة وحاول مرة أخرى.",
 };
 const EN: Record<string, string> = {
   validation: "Please check the fields and try again.",
@@ -27,6 +32,11 @@ const EN: Record<string, string> = {
   too_many_pending: "You have several payments waiting for review. Please wait for confirmation.",
   payments_not_configured: "Payments are not set up yet. Please contact us.",
   suspended: "This workspace is suspended.",
+  username_taken: "This username is already taken. Please choose another one.",
+  invalid_username: "A username has 3 to 30 characters: small letters, numbers, dot, dash or underscore.",
+  duplicate_record: "A record with this name or number already exists.",
+  dates_order: "The response or completion time cannot be before the reported time.",
+  invalid_status: "This report's status has changed. Reload the page and try again.",
 };
 
 export function AppFlash({

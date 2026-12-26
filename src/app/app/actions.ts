@@ -9,6 +9,7 @@ import { sendInvitationEmail, sendPaymentSubmittedEmail } from "@/lib/workspace/
 import { formatMoney } from "@/lib/workspace/billing";
 import { COMPANY_SIZES, INDUSTRIES, WORKSPACE_LANGUAGES } from "@/lib/workspace/role-packs";
 import { getServerClient } from "@/lib/supabase/server";
+import { isDepartment } from "@/lib/fm/departments";
 import { zonedLocalToUtc } from "@/lib/workspace/time";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -21,7 +22,7 @@ function code(err: { message?: string } | null) {
     "forbidden", "already_in_workspace", "email_not_verified", "invalid_invitation", "email_mismatch",
     "already_member", "only_owner_can_invite_admin", "cannot_change_own_role", "owner_is_protected",
     "only_owner_manages_admins", "invalid_job_role", "invalid_department", "duplicate_reference",
-    "too_many_pending", "payments_not_configured", "reference_required", "suspended", "row-level security",
+    "too_many_pending", "payments_not_configured", "username_taken", "invalid_username", "reference_required", "suspended", "row-level security",
   ];
   const hit = known.find((k) => m.includes(k));
   return hit === "row-level security" ? "forbidden" : hit ?? "error";
@@ -50,7 +51,7 @@ const workspaceSchema = z.object({
 });
 
 export async function createWorkspace(formData: FormData) {
-  const { supabase } = await requireUser("/app/onboarding");
+  const { supabase, user } = await requireUser("/app/onboarding");
   const parsed = workspaceSchema.safeParse({
     name: str(formData, "name"),
     industry: str(formData, "industry"),
@@ -72,6 +73,11 @@ export async function createWorkspace(formData: FormData) {
     p_job_role: str(formData, "jobRole") || "ceo",
   });
   if (error && code(error) !== "already_in_workspace") back("/app/onboarding", { error: code(error) });
+  const technical = str(formData, "technicalDepartment");
+  if (!error && isDepartment(technical)) {
+    const { data: me } = await supabase.from("workspace_members").select("id").eq("user_id", user.id).eq("status", "active").maybeSingle();
+    if (me) await supabase.rpc("set_member_fm_departments", { p_member: me.id, p_departments: [technical] });
+  }
   redirect("/app");
 }
 
@@ -196,6 +202,13 @@ export async function updateMember(formData: FormData) {
     p_title: str(formData, "title").slice(0, 120),
   });
   if (error) back("/app/team", { error: code(error) });
+  if (formData.has("fmAccess")) {
+    const { error: accessError } = await supabase.rpc("set_member_fm_departments", {
+      p_member: id,
+      p_departments: formData.getAll("fmDepartments").filter(isDepartment),
+    });
+    if (accessError) back("/app/team", { error: code(accessError) });
+  }
   revalidatePath("/app/team");
   back("/app/team", { saved: "1" });
 }
@@ -304,6 +317,12 @@ export async function updateProfile(formData: FormData) {
     p_title: str(formData, "title").slice(0, 120),
   });
   if (error) back("/app/account", { error: code(error) });
+  const { error: detailsError } = await supabase.rpc("save_my_details", {
+    p_username: str(formData, "username").slice(0, 40),
+    p_mobile: str(formData, "mobile").slice(0, 30),
+    p_country: str(formData, "country").slice(0, 60),
+  });
+  if (detailsError) back("/app/account", { error: code(detailsError) });
   revalidatePath("/app", "layout");
   back("/app/account", { saved: "1" });
 }
