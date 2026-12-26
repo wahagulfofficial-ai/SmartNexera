@@ -94,10 +94,10 @@ html[dir="rtl"] body {
 /* Checklists and client reports: print dark-theme pages as dark text on white. */
 @media print {
   @page { margin: 14mm; }
-  html, body { background: #fff !important; color: #0f172a !important; }
+  html, body { background: #fff !important; color: #0f172a !important; color-scheme: light; }
   .print-page, .print-page * { print-color-adjust: exact; }
   .print-page { color: #0f172a; max-width: none; }
-  .print-page input, .print-page [class*="text-slate-"], .print-page [class*="text-white"]:not(th) { color: #334155 !important; }
+  .print-page input, .print-page [class*="text-slate-"], .print-page [class*="text-amber-"], .print-page [class*="text-white"]:not(th) { color: #334155 !important; }
   .print-page input:not([type="radio"]) { background: #fff !important; border-color: #cbd5e1 !important; }
   .print-page ol, .print-page li { border-color: #cbd5e1 !important; }
 }

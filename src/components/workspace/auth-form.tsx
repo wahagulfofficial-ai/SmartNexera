@@ -179,7 +179,7 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className={label}>{t.mobile}</span>
-              <input name="mobile" type="tel" required={!invited} maxLength={30} pattern="[0-9+() \-]{6,30}" autoComplete="tel" dir="ltr" className={inputClass} />
+              <input name="mobile" type="tel" required={!invited} maxLength={30} pattern="[0-9+\(\) \-]{6,30}" autoComplete="tel" dir="ltr" className={inputClass} />
             </label>
             <label className="block">
               <span className={label}>{t.country}</span>

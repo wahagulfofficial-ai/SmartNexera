@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Copy, Download, FileText, Loader2, Lock, Paperclip, Plus, Send, Sparkles, X } from "lucide-react";
@@ -122,8 +122,8 @@ export type ChatLabels = {
   voice: VoiceLabels;
 };
 
-/** Bold (**text**) and line breaks only; everything else is plain text. */
-function Rich({ text }: { text: string }) {
+/** Bold (**text**) inside one piece of text. */
+function Inline({ text }: { text: string }) {
   return (
     <>
       {text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
@@ -131,6 +131,43 @@ function Rich({ text }: { text: string }) {
       )}
     </>
   );
+}
+
+const cellsOf = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+
+/** Headings, tables, bold and line breaks; everything else is plain text. */
+function Rich({ text }: { text: string }) {
+  const lines = text.split("\n");
+  const out: ReactNode[] = [];
+  let plain: string[] = [];
+  const flush = (key: number) => {
+    if (plain.length) out.push(<Inline key={`p${key}`} text={plain.join("\n") + "\n"} />);
+    plain = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const heading = /^#{1,4}\s+(.+)$/.exec(lines[i]);
+    if (heading) {
+      flush(i);
+      out.push(<strong key={i} className="mt-1 block">{heading[1].replace(/\*\*/g, "")}</strong>);
+    } else if (lines[i].includes("|") && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1] ?? "")) {
+      flush(i);
+      const head = cellsOf(lines[i]);
+      const rows: string[][] = [];
+      const key = i;
+      for (i += 2; i < lines.length && lines[i].includes("|"); i++) rows.push(cellsOf(lines[i]));
+      i--;
+      out.push(
+        <div key={key} className="my-2 overflow-x-auto whitespace-normal">
+          <table className="w-full border-collapse text-xs">
+            <thead><tr>{head.map((c, k) => <th key={k} className="border border-white/15 px-2 py-1.5 text-start"><Inline text={c} /></th>)}</tr></thead>
+            <tbody>{rows.map((r, k) => <tr key={k}>{r.map((c, n) => <td key={n} className="border border-white/15 px-2 py-1.5 align-top"><Inline text={c} /></td>)}</tr>)}</tbody>
+          </table>
+        </div>,
+      );
+    } else plain.push(lines[i]);
+  }
+  if (plain.length) out.push(<Inline key="end" text={plain.join("\n")} />);
+  return <>{out}</>;
 }
 
 export function WorkspaceAssistantChat({
@@ -314,7 +351,7 @@ export function WorkspaceAssistantChat({
   }
 
   return (
-    <div className="flex min-h-[28rem] flex-col rounded-2xl border border-white/10 bg-white/[0.03]">
+    <div className="flex min-h-[28rem] min-w-0 flex-col rounded-2xl border border-white/10 bg-white/[0.03]">
       <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
         <h2 className="flex items-center gap-2 font-semibold">
           <Sparkles className="h-4 w-4 text-cyan" /> {labels.assistantTitle}
@@ -356,7 +393,7 @@ export function WorkspaceAssistantChat({
                   ))}
                 </ul>
               )}
-              <Rich text={m.content} />
+              {m.role === "assistant" ? <Rich text={m.content} /> : m.content}
               {m.outputs && m.outputs.length > 0 && (
                 <ul className="mt-3 flex flex-col gap-1.5">
                   {m.outputs.map((o) => (
