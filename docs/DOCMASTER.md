@@ -41,7 +41,7 @@ The orchestrator is `pipeline.py`. Only the planner and the language agent call 
 ## Who can see what
 
 - A document is private to its owner until they share it with the team. Workspace admins do not see private documents either.
-- Only the owner can bin, delete, share or rename a document. Colleagues can read and edit shared ones.
+- Only the owner can bin, delete or share a document. Colleagues can read, edit and rename shared ones.
 - The browser can't write the tables or the files. The server does, after checking the person.
 - Platform administrators see counts and error codes, never titles or text.
 - Download links work for one minute.
