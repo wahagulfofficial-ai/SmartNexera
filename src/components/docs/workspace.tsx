@@ -11,6 +11,7 @@ import { errorText, getDmDictionary, type DmDictionary } from "@/lib/docmaster/i
 import type { DocState, Message, Quality, Step } from "@/lib/docmaster/types";
 import { call, type ApiError } from "./api";
 import { Changes } from "./changes";
+import { dates } from "./ui";
 import { Viewer } from "./viewer";
 
 type Tab = "details" | "document" | "chat";
@@ -26,7 +27,7 @@ function getFile(id: string, version: number, as: string) {
   a.click();
 }
 
-export function DocWorkspace({ initial, others, locale, ask, withIds }: { initial: DocState; others: Other[]; locale: string; ask?: string; withIds: string[] }) {
+export function DocWorkspace({ initial, others, locale, timeZone, ask, withIds }: { initial: DocState; others: Other[]; locale: string; timeZone: string; ask?: string; withIds: string[] }) {
   const t = getDmDictionary(locale);
   const router = useRouter();
   const [s, setS] = useState(initial);
@@ -120,7 +121,7 @@ export function DocWorkspace({ initial, others, locale, ask, withIds }: { initia
   const failedOpen = !s.current && !s.job && s.lastError && s.origin === "uploaded";
 
   return (
-    <div className="-m-4 flex flex-col sm:-m-8 lg:h-screen">
+    <div className="-mx-4 -mb-4 flex flex-col first:-mt-4 sm:-mx-8 sm:-mb-8 sm:first:-mt-8 lg:h-[calc(100vh-6.25rem)] lg:first:h-screen">
       <header className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-navy-800/60 px-3 py-2">
         <Link href="/app/docs/all" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white" aria-label={t.doc.back} title={t.doc.back}><ArrowLeft className="h-4 w-4 rtl:-scale-x-100" /></Link>
         <h1 dir="auto" className="min-w-0 flex-1 basis-40 truncate text-sm font-semibold sm:text-base">{s.title}<span className="ms-2 rounded bg-white/10 px-1.5 py-0.5 text-xs font-normal uppercase text-slate-300">{s.current ? s.ext : t.list.draft}</span></h1>
@@ -139,7 +140,7 @@ export function DocWorkspace({ initial, others, locale, ask, withIds }: { initia
 
       <div role="tablist" className="grid grid-cols-3 border-b border-white/10 text-sm lg:hidden">
         {(["details", "document", "chat"] as const).map((x) => (
-          <button key={x} role="tab" aria-selected={tab === x} type="button" onClick={() => setTab(x)} className={`py-2.5 ${tab === x ? "border-b-2 border-cyan font-semibold text-white" : "text-slate-400"}`}>{x === "details" ? t.doc.files : x === "document" ? t.doc.document : t.doc.chat}</button>
+          <button key={x} role="tab" aria-selected={tab === x} type="button" onClick={(e) => { setTab(x); e.currentTarget.parentElement?.parentElement?.scrollIntoView({ block: "start" }); }} className={`py-2.5 ${tab === x ? "border-b-2 border-cyan font-semibold text-white" : "text-slate-400"}`}>{x === "details" ? t.doc.files : x === "document" ? t.doc.document : t.doc.chat}</button>
         ))}
       </div>
 
@@ -158,7 +159,7 @@ export function DocWorkspace({ initial, others, locale, ask, withIds }: { initia
 
       <div className="min-h-0 flex-1 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)_22rem] xl:grid-cols-[18rem_minmax(0,1fr)_25rem]">
         <aside className={`min-h-0 space-y-6 overflow-y-auto border-white/10 p-4 lg:block lg:border-e ${tab === "details" ? "" : "hidden"}`}>
-          <Details s={s} t={t} locale={locale} version={version} show={show} />
+          <Details s={s} t={t} when={dates(locale, timeZone)} version={version} show={show} />
         </aside>
 
         <section className={`min-h-0 lg:block ${tab === "document" ? "" : "hidden"} h-[calc(100dvh-10.5rem)] lg:h-auto`} aria-label={t.doc.document}>
@@ -178,7 +179,7 @@ export function DocWorkspace({ initial, others, locale, ask, withIds }: { initia
         </section>
 
         <aside className={`min-h-0 flex-col border-white/10 lg:flex lg:border-s ${tab === "chat" ? "flex" : "hidden"} h-[calc(100dvh-10.5rem)] lg:h-auto`} aria-label={t.doc.chat}>
-          <Chat s={s} t={t} text={text} setText={setText} send={send} locked={locked} act={act} show={show} others={others} using={using} setUsing={setUsing} disabled={Boolean(failedOpen)} />
+          <Chat s={s} t={t} text={text} setText={setText} send={send} locked={locked} act={act} show={show} others={others} using={using} setUsing={setUsing} disabled={Boolean(failedOpen)} open={tab === "chat"} />
         </aside>
       </div>
     </div>
@@ -253,9 +254,8 @@ function More({ s, t, locked, act, version, saved, router }: { s: DocState; t: D
 
 const Head = ({ children }: { children: React.ReactNode }) => <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{children}</h2>;
 
-function Details({ s, t, locale, version, show }: { s: DocState; t: DmDictionary; locale: string; version: number; show: (n: number) => void }) {
+function Details({ s, t, when, version, show }: { s: DocState; t: DmDictionary; when: Intl.DateTimeFormat; version: number; show: (n: number) => void }) {
   const v = s.view;
-  const when = new Intl.DateTimeFormat(locale === "ar" ? "ar" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
   const warnings = [...new Set([...(v?.warnings ?? []), ...(v?.problems ?? [])])];
   return (
     <>
@@ -283,7 +283,7 @@ function Details({ s, t, locale, version, show }: { s: DocState; t: DmDictionary
           {s.versions.map((x) => (
             <li key={x.number}>
               <button type="button" onClick={() => show(x.number)} aria-current={x.number === version ? "true" : undefined} className={`w-full rounded-lg border px-3 py-2 text-start text-sm ${x.number === version ? "border-cyan/50 bg-cyan/10" : "border-white/10 hover:border-white/30"}`}>
-                <span className="flex items-center justify-between gap-2 font-medium">{t.doc.version(x.number)}<span className="text-xs font-normal text-slate-400">{x.number === s.current ? t.doc.current : ""} <span className="uppercase">{x.ext}</span></span></span>
+                <span className="flex items-center justify-between gap-2 font-medium">{t.doc.version(x.number)}<span className="text-xs font-normal text-slate-400">{x.number === s.current ? `${t.doc.current} · ` : ""}<span className="uppercase">{x.ext}</span></span></span>
                 <span dir="auto" className="mt-0.5 line-clamp-2 block text-xs text-slate-300">{x.number === 1 && x.summary === "Original" ? t.doc.original : x.summary}</span>
                 <span className="mt-0.5 block text-xs text-slate-500">{when.format(new Date(x.createdAt))} · {sizeLabel(x.size)}{x.by ? ` · ${x.by}` : ""}</span>
               </button>
@@ -330,12 +330,14 @@ function suggestions(s: DocState, t: DmDictionary): string[] {
   return [["invoice", "quotation", "boq", "purchase_order"].includes(s.view?.type ?? "") ? x.sums : x.pro, x.fix, lang, x.logo, x.pdf];
 }
 
-function Chat({ s, t, text, setText, send, locked, act, show, others, using, setUsing, disabled }: {
+function Chat({ s, t, text, setText, send, locked, act, show, others, using, setUsing, disabled, open }: {
+  /** On phones the chat is a tab, and starts at the newest message when it opens. */
+  open: boolean;
   s: DocState; t: DmDictionary; text: string; setText: (v: string) => void; send: (v?: string) => Promise<void>; locked: boolean; act: Act; show: (n: number) => void; others: Other[]; using: string[]; setUsing: (v: string[]) => void; disabled: boolean;
 }) {
   const end = useRef<HTMLDivElement>(null);
   const count = s.messages.length;
-  useEffect(() => { end.current?.parentElement?.scrollTo({ top: end.current.offsetTop }); }, [count, s.job?.id]);
+  useEffect(() => { const box = end.current?.parentElement; box?.scrollTo({ top: box.scrollHeight }); }, [count, s.job?.id, open]);
   return (
     <>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">

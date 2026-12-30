@@ -107,7 +107,7 @@ function Rows({ f, label, locale, rows, missing, onChange, add, remove }: { f: F
   return (
     <fieldset className="min-w-0 sm:col-span-2">
       <legend className="mb-1 text-sm text-slate-300">{label}</legend>
-      <div className={`overflow-x-auto rounded-xl border ${missing.includes(f.name) ? "border-red-400/70" : "border-white/10"}`}>
+      <div className={`relative overflow-x-auto rounded-xl border ${missing.includes(f.name) ? "border-red-400/70" : "border-white/10"}`}>
         <table className="w-full min-w-[34rem] text-sm">
           <thead><tr className="bg-white/5 text-start text-xs text-slate-400">{f.columns!.map((c) => <th key={c.key} scope="col" className="px-2 py-2 text-start font-medium">{c.label[locale]}</th>)}<th className="w-10"><span className="sr-only">{remove}</span></th></tr></thead>
           <tbody>

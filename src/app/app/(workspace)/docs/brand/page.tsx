@@ -18,8 +18,9 @@ export default async function BrandPage({ searchParams }: PageProps<"/app/docs/b
   );
   const can = isAdmin && canWrite;
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-6xl">
       <DocsHeader t={t} at="brand" title={x.title} subtitle={x.subtitle} canWrite={canWrite} connected={connected} />
+      <div className="max-w-3xl">
       {typeof sp.error === "string" && <p role="alert" className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{sp.error === "logo" ? x.logoBad : t.errors[sp.error] ?? t.errors.error}</p>}
       {sp.saved && <p role="status" className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">{t.doc.saved}</p>}
       {!isAdmin && <p className="mb-4 text-sm text-slate-400">{x.admin}</p>}
@@ -44,6 +45,7 @@ export default async function BrandPage({ searchParams }: PageProps<"/app/docs/b
           </fieldset>
         </form>
       </Card>
+      </div>
     </div>
   );
 }

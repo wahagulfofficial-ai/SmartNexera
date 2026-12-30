@@ -33,10 +33,12 @@ export const MIME: Record<string, string> = {
   pdf: "application/pdf",
 };
 
+const trim = (n: number) => n.toFixed(1).replace(/\.0$/, "");
+
 export function sizeLabel(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  if (bytes < 1024 ** 3) return `${trim(bytes / 1024 ** 2)} MB`;
+  return `${trim(bytes / 1024 ** 3)} GB`;
 }
 
 /** Safe to use as a file name on any system. */

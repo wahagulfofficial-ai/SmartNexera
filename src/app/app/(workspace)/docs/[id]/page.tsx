@@ -21,5 +21,5 @@ export default async function DocPage({ params, searchParams }: PageProps<"/app/
     const { data } = await supabase.from("dm_documents").select("id, title, ext").eq("workspace_id", ws).in("id", missing);
     list.unshift(...((data ?? []) as typeof list));
   }
-  return <DocWorkspace key={id} initial={state} others={list} locale={locale} ask={typeof sp.ask === "string" ? sp.ask.slice(0, 500) : undefined} withIds={wanted.filter((x) => list.some((o) => o.id === x))} />;
+  return <DocWorkspace key={id} initial={state} others={list} locale={locale} timeZone={workspace.timeZone} ask={typeof sp.ask === "string" ? sp.ask.slice(0, 500) : undefined} withIds={wanted.filter((x) => list.some((o) => o.id === x))} />;
 }

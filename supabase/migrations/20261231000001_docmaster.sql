@@ -38,9 +38,12 @@ create unique index dm_plans_one_default on public.dm_plans (is_default) where i
 
 insert into public.dm_plans (key, name, name_ar, description, description_ar, jobs_per_month, ai_tokens_per_month, storage_mb, max_file_mb, allow_team_sharing, sort, is_default) values
   ('free', 'Free', 'مجاني', 'To try DocMaster on real documents.', 'لتجربة DocMaster على مستندات حقيقية.', 30, 500000, 200, 10, false, 1, true),
-  ('pro', 'Pro', 'احترافي', 'For one person who works with documents every day.', 'لشخص يعمل على المستندات يومياً.', 300, 5000000, 5000, 25, false, 2, false),
-  ('business', 'Business', 'أعمال', 'For a team that shares documents and branding.', 'لفريق يتشارك المستندات والهوية.', 1500, 25000000, 25000, 50, true, 3, false),
+  ('pro', 'Pro', 'احترافي', 'For one person who works with documents every day.', 'لشخص يعمل على المستندات يومياً.', 300, 5000000, 5120, 25, false, 2, false),
+  ('business', 'Business', 'أعمال', 'For a team that shares documents and branding.', 'لفريق يتشارك المستندات والهوية.', 1500, 25000000, 25600, 50, true, 3, false),
   ('enterprise', 'Enterprise', 'مؤسسات', 'Limits agreed with you.', 'حدود يتم الاتفاق عليها معكم.', null, null, null, 50, true, 4, false);
+
+-- The other prices are set by an administrator; until then they show as "Contact us".
+update public.dm_plans set price_cents = 0 where key = 'free';
 
 create table public.dm_workspace_plans (
   workspace_id uuid primary key references public.workspaces(id) on delete cascade,

@@ -25,7 +25,7 @@ export default async function AllDocs({ searchParams }: PageProps<"/app/docs/all
   const rows = ((data ?? []) as Listed[]).slice(0, PAGE);
   const when = dates(locale, workspace.timeZone);
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <DocsHeader t={t} at="all" title={t.tabs.all} canWrite={canWrite} connected={connected} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Chips items={FILTERS.map((f) => ({ href: withQuery("/app/docs/all", { show: f === "all" ? "" : f, q }), label: t.list[f], on: f === show }))} />

@@ -12,9 +12,11 @@ export default async function ComparePage({ searchParams }: PageProps<"/app/docs
   );
   const pick = (v: string) => (options.some((o) => o.value === v) ? v : "");
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <DocsHeader t={t} at="compare" title={t.compare.title} subtitle={t.compare.subtitle} canWrite={canWrite} connected={connected} />
+      <div className="max-w-4xl">
       <ComparePicker locale={locale} options={options} a={pick(one(sp.a))} b={pick(one(sp.b))} disabled={!canWrite || !connected} />
+      </div>
     </div>
   );
 }

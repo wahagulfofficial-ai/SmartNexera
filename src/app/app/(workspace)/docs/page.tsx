@@ -74,7 +74,7 @@ export default async function DocsHome({ searchParams }: PageProps<"/app/docs">)
       )}
 
       <div className="grid items-start gap-4 lg:grid-cols-3">
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] lg:col-span-2">
+        <section className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] lg:col-span-2">
           <div className="flex items-center justify-between px-4 pt-4"><h2 className="font-semibold">{t.home.recent}</h2><Link href="/app/docs/all" className="text-sm text-cyan hover:underline">{t.home.viewAll}</Link></div>
           {recent?.length ? <ul className="mt-2 divide-y divide-white/5">{(recent as Listed[]).map((d) => <DocRow key={d.id} d={d} t={t} when={when} />)}</ul> : <p className="p-4 text-sm text-slate-400">{t.home.empty}</p>}
         </section>

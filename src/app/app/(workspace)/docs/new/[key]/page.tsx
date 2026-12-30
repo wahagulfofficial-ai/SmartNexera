@@ -16,11 +16,13 @@ export default async function TemplatePage({ params }: PageProps<"/app/docs/new/
   if (!x || ((settings?.disabled_templates ?? []) as string[]).includes(key)) notFound();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: workspace.timeZone }).format(new Date());
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <DocsHeader t={t} at="templates" title={x.name[locale]} subtitle={x.about[locale]} canWrite={canWrite} connected={connected} />
+      <div className="max-w-4xl">
       {x.legal && <p className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{t.templates.legal}</p>}
       {x.kind !== "sheet" && <p className="mb-4 text-sm text-slate-400">{brand?.company_name ? t.templates.brandNote : <Link href="/app/docs/brand" className="text-cyan underline underline-offset-4">{t.templates.brandMissing}</Link>}</p>}
       <TemplateForm templateKey={key} locale={locale} disabled={!canWrite || !connected} today={today} currency={brand?.currency ?? ""} vatRate={brand?.vat_rate != null ? String(brand.vat_rate) : ""} />
+      </div>
     </div>
   );
 }
