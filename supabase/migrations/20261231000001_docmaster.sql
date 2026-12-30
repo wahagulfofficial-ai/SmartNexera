@@ -28,7 +28,6 @@ create table public.dm_plans (
   ai_tokens_per_month bigint check (ai_tokens_per_month >= 0),
   storage_mb integer check (storage_mb >= 0),
   max_file_mb integer not null default 25 check (max_file_mb between 1 and 50),
-  allow_ocr boolean not null default true,
   allow_team_sharing boolean not null default true,
   sort integer not null default 0,
   is_active boolean not null default true,
@@ -37,11 +36,11 @@ create table public.dm_plans (
 );
 create unique index dm_plans_one_default on public.dm_plans (is_default) where is_default;
 
-insert into public.dm_plans (key, name, name_ar, description, description_ar, jobs_per_month, ai_tokens_per_month, storage_mb, max_file_mb, allow_ocr, allow_team_sharing, sort, is_default) values
-  ('free', 'Free', 'مجاني', 'To try DocMaster on real documents.', 'لتجربة DocMaster على مستندات حقيقية.', 30, 500000, 200, 10, true, false, 1, true),
-  ('pro', 'Pro', 'احترافي', 'For one person who works with documents every day.', 'لشخص يعمل على المستندات يومياً.', 300, 5000000, 5000, 25, true, false, 2, false),
-  ('business', 'Business', 'أعمال', 'For a team that shares documents and branding.', 'لفريق يتشارك المستندات والهوية.', 1500, 25000000, 25000, 50, true, true, 3, false),
-  ('enterprise', 'Enterprise', 'مؤسسات', 'Limits agreed with you.', 'حدود يتم الاتفاق عليها معكم.', null, null, null, 50, true, true, 4, false);
+insert into public.dm_plans (key, name, name_ar, description, description_ar, jobs_per_month, ai_tokens_per_month, storage_mb, max_file_mb, allow_team_sharing, sort, is_default) values
+  ('free', 'Free', 'مجاني', 'To try DocMaster on real documents.', 'لتجربة DocMaster على مستندات حقيقية.', 30, 500000, 200, 10, false, 1, true),
+  ('pro', 'Pro', 'احترافي', 'For one person who works with documents every day.', 'لشخص يعمل على المستندات يومياً.', 300, 5000000, 5000, 25, false, 2, false),
+  ('business', 'Business', 'أعمال', 'For a team that shares documents and branding.', 'لفريق يتشارك المستندات والهوية.', 1500, 25000000, 25000, 50, true, 3, false),
+  ('enterprise', 'Enterprise', 'مؤسسات', 'Limits agreed with you.', 'حدود يتم الاتفاق عليها معكم.', null, null, null, 50, true, 4, false);
 
 create table public.dm_workspace_plans (
   workspace_id uuid primary key references public.workspaces(id) on delete cascade,
@@ -117,6 +116,8 @@ create table public.dm_versions (
   analysis jsonb,
   quality jsonb,
   steps jsonb,
+  -- The same version in other formats, made when someone asks: {"pdf": {"path", "size"}}
+  exports jsonb not null default '{}'::jsonb,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   unique (document_id, number),
@@ -305,6 +306,16 @@ begin
   return n;
 end $$;
 
+-- Remembers a version in another format. Its size counts as storage. Server only.
+create function public.dm_add_export(doc uuid, p_number integer, p_format text, p_path text, p_size bigint)
+returns void
+language sql security definer set search_path = public
+as $$
+  update public.dm_versions
+  set exports = exports || jsonb_build_object(p_format, jsonb_build_object('path', p_path, 'size', p_size)), size_bytes = size_bytes + p_size
+  where document_id = doc and number = p_number;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Access
 -- ---------------------------------------------------------------------------
@@ -337,10 +348,12 @@ create policy "read activity" on public.dm_activity for select to authenticated
 create policy "admins read usage" on public.dm_usage for select to authenticated using (public.ws_is_admin(workspace_id));
 
 revoke all on function public.dm_can_read(uuid), public.dm_plan(uuid), public.dm_usage_now(uuid), public.dm_my_usage(uuid),
-  public.dm_start_job(uuid, uuid, text, uuid, jsonb, bigint), public.dm_add_version(uuid, uuid, text, text, text, bigint, text, integer, jsonb, jsonb, jsonb) from public, anon, authenticated;
+  public.dm_start_job(uuid, uuid, text, uuid, jsonb, bigint), public.dm_add_version(uuid, uuid, text, text, text, bigint, text, integer, jsonb, jsonb, jsonb),
+  public.dm_add_export(uuid, integer, text, text, bigint) from public, anon, authenticated;
 grant execute on function public.dm_can_read(uuid), public.dm_my_usage(uuid) to authenticated;
 grant execute on function public.dm_plan(uuid), public.dm_usage_now(uuid), public.dm_start_job(uuid, uuid, text, uuid, jsonb, bigint),
-  public.dm_add_version(uuid, uuid, text, text, text, bigint, text, integer, jsonb, jsonb, jsonb) to service_role;
+  public.dm_add_version(uuid, uuid, text, text, text, bigint, text, integer, jsonb, jsonb, jsonb),
+  public.dm_add_export(uuid, integer, text, text, bigint) to service_role;
 
 -- Private storage: <workspace>/<document>/<random>.<ext>. No policies on purpose: only the
 -- server hands out short-lived signed links, after checking who asks.

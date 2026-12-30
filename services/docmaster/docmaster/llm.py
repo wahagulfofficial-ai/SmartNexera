@@ -27,28 +27,35 @@ class Usage:
             self.calls, self.input, self.output = self.calls + 1, self.input + i, self.output + o
 
     def dict(self) -> dict:
-        return {"calls": self.calls, "input_tokens": self.input, "output_tokens": self.output, "model": model_name()}
-
-
-def model_name() -> str:
-    s = settings()
-    return s.model or DEFAULT_MODEL.get(s.provider, "")
+        return {"calls": self.calls, "input_tokens": self.input, "output_tokens": self.output}
 
 
 def ready() -> bool:
-    s = settings()
-    key = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}.get(s.provider)
-    return bool(key and os.environ.get(key) and model_name())
+    return LLM().ready
 
 
 class LLM:
-    """`ask` returns a validated object of the given type, or raises a DocError the user can understand."""
+    """`ask` returns a validated object of the given type, or raises a DocError the user can understand.
 
-    def __init__(self, usage: Usage | None = None):
+    `choice` is what an administrator picked on the website: {"provider", "model"}. Keys only come from the environment.
+    """
+
+    def __init__(self, usage: Usage | None = None, choice: dict | None = None):
         self.usage = usage or Usage()
+        s, c = settings(), choice or {}
+        self.provider = c.get("provider") or s.provider
+        self.model = c.get("model") or (s.model if self.provider == s.provider else "") or DEFAULT_MODEL.get(self.provider, "")
+
+    @property
+    def ready(self) -> bool:
+        key = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}.get(self.provider)
+        return bool(key and os.environ.get(key) and self.model)
+
+    def spent(self) -> dict:
+        return {**self.usage.dict(), "model": self.model}
 
     def ask(self, system: str, context: str, request: str, shape: type[T], effort: str = "medium", max_tokens: int = 32000) -> T:
-        if not ready():
+        if not self.ready:
             raise DocError("no_ai", "The AI is not set up yet. An administrator needs to add the AI key.")
         last = None
         for _ in range(2):
@@ -60,7 +67,7 @@ class LLM:
         raise DocError("ai_format", "The AI gave an answer that could not be used. Please try again.") from last
 
     def _call(self, system, context, request, schema, effort, max_tokens) -> str:
-        return (self._anthropic if settings().provider == "anthropic" else self._openai)(system, context, request, schema, effort, max_tokens)
+        return (self._anthropic if self.provider == "anthropic" else self._openai)(system, context, request, schema, effort, max_tokens)
 
     def _anthropic(self, system, context, request, schema, effort, max_tokens) -> str:
         import anthropic
@@ -68,7 +75,7 @@ class LLM:
         content = ([{"type": "text", "text": context, "cache_control": {"type": "ephemeral"}}] if context else []) + [{"type": "text", "text": request}]
         try:
             with client.beta.messages.stream(
-                model=model_name(), max_tokens=max_tokens,
+                model=self.model, max_tokens=max_tokens,
                 betas=["server-side-fallback-2026-07-01"], fallbacks="default",
                 system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": content}],
@@ -99,7 +106,7 @@ class LLM:
         client = openai.OpenAI(base_url=settings().ai_base_url or None, timeout=240, max_retries=1)
         try:
             r = client.chat.completions.create(
-                model=model_name(), max_completion_tokens=max_tokens,
+                model=self.model, max_completion_tokens=max_tokens,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": f"{context}\n\n{request}".strip()}],
                 response_format={"type": "json_schema", "json_schema": {"name": "answer", "schema": schema, "strict": True}},
             )

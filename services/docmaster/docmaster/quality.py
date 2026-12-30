@@ -5,7 +5,7 @@ from pathlib import Path
 from . import pdf
 from .compare import compare
 
-BLANK = re.compile(r"\{\{\s*\w+\s*\}\}|\[(?:To be completed|يرجى الاستكمال|Company|Address|Phone|Email|Website|Tax number|Currency)\]")
+BLANK = re.compile(r"\{\{\s*\w+\s*\}\}|\[(?:يرجى الاستكمال|[A-Z][A-Za-z0-9 /'&.,-]{2,50})\]")
 
 
 def check(after: dict, preview: Path, before: str | None, missing: list[str], notes: list[str], calculations: list[dict]) -> dict:

@@ -15,7 +15,7 @@ from .config import settings
 from .errors import DocError
 from .execute import Desk
 from .formats import MIME, SUPPORTED, detect, ext_of, family
-from .llm import LLM, Usage, ready
+from .llm import LLM
 from .quality import check
 from .security import check_zip, clean_office, pdf_notes, safe_name
 
@@ -136,7 +136,7 @@ KEEP = {"txt", "md", "csv", "odt", "ods", "odp", "rtf"}
 
 
 def run_execute(req: dict) -> dict:
-    usage = Usage()
+    llm = LLM(choice=req.get("ai"))
     with tempfile.TemporaryDirectory(prefix="dm-") as tmp:
         work = Path(tmp)
         brand = dict(req.get("brand") or {})
@@ -147,7 +147,7 @@ def run_execute(req: dict) -> dict:
             logo = logo.with_suffix(f".{kind}")
             logo.write_bytes(raw)
             brand["logo_path"] = logo
-        desk = Desk(work, brand, LanguageAgent(LLM(usage)) if ready() else None)
+        desk = Desk(work, brand, LanguageAgent(llm) if llm.ready else None)
         was: dict[str, tuple[str, str]] = {}
         for f in req.get("files", []):
             for fid, path, name, notes in load(fetch(f["url"]), f["name"], f["id"], work):
@@ -201,7 +201,7 @@ def run_execute(req: dict) -> dict:
         store(req["output"]["url"], final, MIME.get(ext, "application/octet-stream"))
         store(req["preview"]["url"], pre, "application/pdf")
         return {"ext": ext, "mime": MIME.get(ext, "application/octet-stream"), "size": size, "stem": stem, "creates": main.id not in was,
-                "log": log, "quality": quality, "analysis": _public(analysis), "usage": usage.dict()}
+                "log": log, "quality": quality, "analysis": _public(analysis), "usage": llm.spent()}
 
 
 def _stem(name: str) -> str:

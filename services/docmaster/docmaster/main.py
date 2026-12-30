@@ -2,6 +2,7 @@
 import hmac
 import logging
 import threading
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -41,6 +42,11 @@ class AnalyzeIn(BaseModel):
     preview: Target | None = None
 
 
+class Ai(BaseModel):
+    provider: Literal["anthropic", "openai"] | None = None
+    model: str | None = Field(default=None, max_length=80)
+
+
 class PlanFile(BaseModel):
     id: str
     name: str
@@ -52,6 +58,7 @@ class PlanIn(BaseModel):
     files: list[PlanFile] = Field(default=[], max_length=10)
     brand: dict = {}
     history: list[dict] = []
+    ai: Ai | None = None
     today: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -66,6 +73,7 @@ class ExecuteIn(BaseModel):
     steps: list[Step] = Field(min_length=1, max_length=60)
     result: list[str] = []
     brand: dict = {}
+    ai: Ai | None = None
     before_text: str | None = None
     output: Target
     preview: Target
@@ -109,9 +117,9 @@ async def analyze(body: AnalyzeIn):
 @app.post("/v1/plan", dependencies=[Depends(guard)])
 async def plan(body: PlanIn):
     def work():
-        usage = llm.Usage()
-        out = agents.make_plan(llm.LLM(usage), body.instruction, [f.model_dump() for f in body.files], body.brand, body.history, body.today)
-        return {**out, "usage": usage.dict()}
+        model = llm.LLM(choice=body.ai and body.ai.model_dump())
+        out = agents.make_plan(model, body.instruction, [f.model_dump() for f in body.files], body.brand, body.history, body.today)
+        return {**out, "usage": model.spent()}
     return await run_in_threadpool(work)
 
 
