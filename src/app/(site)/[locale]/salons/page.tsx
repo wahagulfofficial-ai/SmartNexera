@@ -14,8 +14,6 @@ import { isLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { pageMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
-import { formatMoney } from "@/lib/workspace/billing";
-import { getPublicPlan } from "@/lib/workspace/plan";
 
 export const revalidate = 300;
 
@@ -30,19 +28,10 @@ export default async function SalonsPage({ params }: PageProps<"/[locale]/salons
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = getSalonPageCopy(locale);
-  const [settings, plan] = await Promise.all([getSettings(), getPublicPlan()]);
+  const settings = await getSettings();
   const signUp = `/${locale}/${SALON_SIGN_UP}`;
   // The posts ask salons to send this word, so replies from the page look the same.
   const whatsapp = `https://wa.me/${settings.whatsappNumber.replace(/\D/g, "")}?text=SALON`;
-  const amount = (plan.priceCents ?? 0) / 100;
-  const price = plan.priceCents == null ? null
-    : locale === "ar" && plan.currency === "USD" ? `${amount} ${amount >= 3 && amount <= 10 ? "دولارات أمريكية" : "دولار أمريكي"}`
-    : formatMoney(plan.priceCents, plan.currency, locale);
-  const perUser = plan.billingUnit === "per_active_user";
-  const monthly = plan.billingInterval === "month";
-  const unit = locale === "ar"
-    ? `${perUser ? "لكل مستخدم نشط" : "لكل صالون"} ${monthly ? "شهرياً" : "سنوياً"}`
-    : `per ${perUser ? "active user" : "salon"}, per ${monthly ? "month" : "year"}`;
 
   return (
     <>
@@ -98,10 +87,9 @@ export default async function SalonsPage({ params }: PageProps<"/[locale]/salons
             </ol>
           </div>
           <div className="self-start rounded-3xl border border-cyan/30 bg-navy/60 p-7">
-            <h2 className="text-lg font-semibold">{t.priceTitle}</h2>
-            <p className="mt-3 text-3xl font-extrabold">{t.priceTrial}</p>
-            {price && <p className="mt-2 text-lg text-slate-200">{t.priceAfter(price, unit)}</p>}
-            <p className="mt-4 text-sm text-slate-300">{t.priceNote}</p>
+            <h2 className="text-lg font-semibold">{t.trialTitle}</h2>
+            <p className="mt-3 text-3xl font-extrabold">{t.trialLength}</p>
+            <p className="mt-4 text-sm text-slate-300">{t.trialNote}</p>
             <ButtonLink href={signUp} size="lg" className="mt-6 w-full">{t.start}</ButtonLink>
           </div>
         </Container>
