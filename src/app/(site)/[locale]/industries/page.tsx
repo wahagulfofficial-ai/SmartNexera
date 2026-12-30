@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { siteConfig } from "@/lib/site";
 import { BreadcrumbJsonLd } from "@/components/seo/json-ld";
@@ -45,6 +46,9 @@ export default async function IndustriesPage({ params }: PageProps<"/[locale]/in
                 </span>
                 <h2 className="text-lg font-semibold">{ind.title}</h2>
                 <p className="mt-2 flex-1 text-sm text-slate-400">{ind.text}</p>
+                {ind.key === "beauty" && (
+                  <Link href={`/${locale}/salons`} className="mt-5 text-sm font-semibold text-cyan hover:underline">{dict.nav.salons}</Link>
+                )}
                 <a
                   href={whatsappLink(settings.whatsappNumber, "custom", locale, ind.title)}
                   target="_blank"
