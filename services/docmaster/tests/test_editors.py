@@ -215,6 +215,19 @@ def scan(tmp_path, lines, font="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     return tmp_path / name
 
 
+def test_total_on_a_dark_band_is_read():
+    from PIL import Image, ImageDraw, ImageFont
+    f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 34)
+    img = Image.new("RGB", (1200, 420), "white")
+    d = ImageDraw.Draw(img)
+    d.text((60, 60), "Subtotal 2,501.00", font=f, fill="black")
+    d.rectangle((40, 180, 1160, 260), fill="#1e3a8a")
+    d.text((60, 200), "Total QAR 2,626.05", font=f, fill="white")
+    d.text((60, 320), "Thank you", font=f, fill="black")
+    text = ocr.read(img)["text"]
+    assert "2,501.00" in text and "2,626.05" in text and "Thank you" in text
+
+
 def test_scan_is_read_with_confidence(tmp_path):
     f = scan(tmp_path, ["INVOICE No 5521", "Customer: Gulf Star", "Total: 1,250.00"])
     a = analyze(f, "scan.png")

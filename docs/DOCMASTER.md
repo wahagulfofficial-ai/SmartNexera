@@ -81,6 +81,7 @@ The default model, `claude-opus-5-6`, needs 30 days of data retention at Anthrop
 npx vitest run tests/docmaster.test.ts   # texts, formats, all 30 templates
 npm run test:db                          # separation, limits, versions (local Postgres)
 cd services/docmaster && pytest          # editors, security, planner, every template through the engine
+cd services/docmaster && python -m docmaster.selftest   # is this machine complete? The image build runs it
 ```
 
 The planner tests use a stand-in for the AI. The snapshot `services/docmaster/tests/fixtures/templates.json` is written by the website test and run by the engine test; after changing a template run `npx vitest run tests/docmaster.test.ts -u`.

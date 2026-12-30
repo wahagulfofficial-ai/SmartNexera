@@ -2,7 +2,7 @@
 import shutil
 from pathlib import Path
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageFilter, ImageOps, UnidentifiedImageError
 
 from .config import settings
 from .errors import DocError
@@ -31,6 +31,20 @@ def _langs() -> str:
     return "+".join(x for x in LANGS.split("+") if x in have) or "eng"
 
 
+def _dark_on_light(img: Image.Image) -> Image.Image:
+    """Turns light text on a dark band (table headings, totals) into dark on light. It is skipped by the reader otherwise."""
+    grey = img.convert("L")
+    around = grey.resize((max(1, grey.width // 6), max(1, grey.height // 6)), Image.BOX).filter(ImageFilter.MedianFilter(7))
+    mask = around.point(lambda v: 255 if v < 120 else 0)
+    if not mask.getbbox():
+        return grey
+    # The band becomes white and its edge goes, or the reader takes the whole band for a picture.
+    lifted = ImageChops.subtract(grey, around.resize(grey.size, Image.BILINEAR)).point(lambda v: max(0, 255 - 2 * v))
+    edge = mask.filter(ImageFilter.MaxFilter(5)).resize(grey.size, Image.NEAREST)
+    out = Image.composite(Image.new("L", grey.size, 255), grey, edge)
+    return Image.composite(lifted, out, mask.resize(grey.size, Image.NEAREST))
+
+
 def read(img: Image.Image) -> dict:
     """{text, confidence, uncertain: [words]}"""
     if not shutil.which("tesseract"):
@@ -39,6 +53,7 @@ def read(img: Image.Image) -> dict:
     if max(img.size) < 1600:
         k = 1600 / max(img.size)
         img = img.resize((int(img.width * k), int(img.height * k)), Image.LANCZOS)
+    img = _dark_on_light(img)
     langs = _langs()
     try:
         d = pytesseract.image_to_data(img, lang="eng", output_type=pytesseract.Output.DICT, timeout=60)

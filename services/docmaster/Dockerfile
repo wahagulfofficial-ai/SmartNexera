@@ -17,5 +17,7 @@ COPY docmaster docmaster
 RUN useradd --create-home --uid 10001 engine
 USER engine
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080
+# Makes, converts and reads real files. The build stops here if anything is missing.
+RUN python -m docmaster.selftest
 EXPOSE 8080
 CMD ["sh", "-c", "exec uvicorn docmaster.main:app --host 0.0.0.0 --port ${PORT:-8080} --no-server-header"]
