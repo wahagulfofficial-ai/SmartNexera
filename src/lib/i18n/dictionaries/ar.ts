@@ -14,6 +14,7 @@ export const ar: Dictionary = {
     assistant: "المساعد الذكي",
     translator: "المترجم",
     signIn: "تسجيل الدخول",
+    salons: "لوحة تحكم الصالون",
     industries: "القطاعات",
     gcc: "دول الخليج",
     pricing: "الأسعار",

@@ -12,6 +12,7 @@ export const en = {
     assistant: "AI Assistant",
     translator: "Translator",
     signIn: "Sign in",
+    salons: "Salon Dashboard",
     industries: "Industries",
     gcc: "GCC",
     pricing: "Pricing",

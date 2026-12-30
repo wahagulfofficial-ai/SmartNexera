@@ -82,6 +82,9 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
                     {s.title}
                   </Link>
                 ))}
+                <Link href={`${base}/salons`} className="block rounded-xl px-3 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-white">
+                  {nav.salons}
+                </Link>
                 <Link href={`${base}/services`} className="mt-1 block rounded-xl px-3 py-2 text-sm font-semibold text-cyan hover:bg-white/5">
                   {nav.allServices}
                 </Link>
@@ -145,6 +148,9 @@ export function Header({ locale, nav, services, whatsappHref, logoUrl, siteName 
                 {s.title}
               </Link>
             ))}
+            <Link href={`${base}/salons`} onClick={() => setOpen(false)} className="rounded-xl px-4 py-2.5 text-sm text-slate-300">
+              {nav.salons}
+            </Link>
             <Link href={`${base}/sign-in`} onClick={() => setOpen(false)} className="mt-4 rounded-xl px-4 py-3 text-base text-slate-300">
               {nav.signIn}
             </Link>
