@@ -60,7 +60,8 @@ export async function createWorkspace(formData: FormData) {
     language: str(formData, "language") || "en",
     size: str(formData, "size"),
   });
-  if (!parsed.success) back("/app/onboarding", { error: "validation" });
+  const kind: Record<string, string> = str(formData, "industry") === "salon" ? { type: "salon" } : {};
+  if (!parsed.success) back("/app/onboarding", { ...kind, error: "validation" });
   const v = parsed.data;
   const { error } = await supabase.rpc("create_workspace", {
     p_name: v.name,
@@ -72,7 +73,7 @@ export async function createWorkspace(formData: FormData) {
     p_full_name: str(formData, "fullName").slice(0, 120),
     p_job_role: str(formData, "jobRole") || "ceo",
   });
-  if (error && code(error) !== "already_in_workspace") back("/app/onboarding", { error: code(error) });
+  if (error && code(error) !== "already_in_workspace") back("/app/onboarding", { ...kind, error: code(error) });
   const technical = str(formData, "technicalDepartment");
   if (!error && isDepartment(technical)) {
     const { data: me } = await supabase.from("workspace_members").select("id").eq("user_id", user.id).eq("status", "active").maybeSingle();

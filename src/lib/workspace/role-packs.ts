@@ -397,6 +397,7 @@ export const INDUSTRIES = [
   "trading",
   "facilities_management",
   "general_office",
+  "salon",
   "other",
 ] as const;
 export type Industry = (typeof INDUSTRIES)[number];
@@ -408,6 +409,7 @@ export const INDUSTRY_LABELS: Record<Industry, Localized<string>> = {
   trading: { en: "Trading", ar: "التجارة" },
   facilities_management: { en: "Facilities management", ar: "إدارة المرافق" },
   general_office: { en: "General office business", ar: "أعمال مكتبية عامة" },
+  salon: { en: "Salon or barber", ar: "صالون أو حلاقة" },
   other: { en: "Other", ar: "أخرى" },
 };
 

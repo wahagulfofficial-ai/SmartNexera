@@ -10,6 +10,8 @@ import { ROLE_PACKS, isBuiltInJobRole } from "@/lib/workspace/role-packs";
 import { WorkspaceAssistantChat } from "@/components/workspace/assistant-chat";
 import { AppFlash } from "@/components/workspace/flash";
 import { Card } from "@/components/admin/ui";
+import { SalonHome } from "@/components/desk/home";
+import { isSalon } from "@/lib/desk/server";
 import { setTaskStatus } from "../actions";
 
 export const metadata: Metadata = { title: "My Day" };
@@ -17,6 +19,7 @@ export const metadata: Metadata = { title: "My Day" };
 export default async function MyDayPage({ searchParams }: PageProps<"/app">) {
   const sp = await searchParams;
   const { supabase, member, workspace, user, status, locale } = await requireMember();
+  if (isSalon(workspace.industry)) return <SalonHome sp={sp} />;
   const t = getWorkspaceDictionary(locale).app;
   const ask = typeof sp.ask === "string" ? sp.ask.slice(0, 500) : "";
   const c = typeof sp.c === "string" && /^[0-9a-f-]{36}$/.test(sp.c) ? sp.c : null;

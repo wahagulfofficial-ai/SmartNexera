@@ -119,7 +119,7 @@ export default async function AiAssistantPage({ params }: PageProps<"/[locale]/a
             })}
           </div>
           <p className="mt-8 text-center text-sm text-slate-400">
-            {INDUSTRIES.filter((i) => i !== "other").map((i) => INDUSTRY_LABELS[i][locale] ?? INDUSTRY_LABELS[i].en).join(" · ")}
+            {INDUSTRIES.filter((i) => i !== "other" && i !== "salon").map((i) => INDUSTRY_LABELS[i][locale] ?? INDUSTRY_LABELS[i].en).join(" · ")}
           </p>
         </Container>
       </section>

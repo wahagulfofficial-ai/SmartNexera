@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/workspace/context";
@@ -10,6 +11,7 @@ import { AppFlash } from "@/components/workspace/flash";
 import { WorkspaceFields } from "@/components/workspace/workspace-fields";
 import { Card, Field, SubmitButton, inputClass } from "@/components/admin/ui";
 import { LogoMark } from "@/components/ui/logo";
+import { getDeskDictionary } from "@/lib/desk/i18n";
 import { createWorkspace } from "../actions";
 
 export const metadata: Metadata = { title: "Create your workspace" };
@@ -25,6 +27,8 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/app/o
   await saveSignUpDetails(supabase);
   const meta = (user.user_metadata ?? {}) as Partial<SignUpDetails> & { full_name?: string };
   const name = meta.full_name ?? "";
+  const salon = sp.type === "salon";
+  const d = getDeskDictionary(locale).onboarding;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
@@ -32,11 +36,23 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/app/o
         <LogoMark className="h-9 w-9" />
         <span className="font-bold">SmartNexera</span>
       </div>
-      <h1 className="mb-2 text-2xl font-bold">{t.title}</h1>
-      <p className="mb-6 text-slate-400">{t.subtitle}</p>
+      <h1 className="mb-2 text-2xl font-bold">{salon ? d.title : t.title}</h1>
+      <p className="mb-6 text-slate-400">{salon ? d.subtitle : t.subtitle}</p>
+      <p className="mb-6 text-sm"><Link href={salon ? "/app/onboarding" : "/app/onboarding?type=salon"} className="text-cyan hover:underline">{salon ? d.switchBack : d.switchTo}</Link></p>
       <AppFlash searchParams={sp} t={dict.app} locale={locale} />
       {!user.email_confirmed_at ? (
         <Card><p className="text-amber-200">{t.verifyFirst}</p></Card>
+      ) : salon ? (
+        <Card>
+          <form action={createWorkspace} className="space-y-3">
+            <input type="hidden" name="industry" value="salon" />
+            <input type="hidden" name="language" value={locale} />
+            <input type="hidden" name="country" value={meta.country || "Qatar"} />
+            <Field label={d.salon}><input name="name" required minLength={2} maxLength={120} defaultValue={meta.company ?? ""} className={inputClass} /></Field>
+            <Field label={t.yourName}><input name="fullName" required defaultValue={name} maxLength={120} className={inputClass} /></Field>
+            <SubmitButton>{d.create}</SubmitButton>
+          </form>
+        </Card>
       ) : (
         <Card>
           <form action={createWorkspace} className="space-y-3">

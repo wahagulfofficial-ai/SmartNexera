@@ -125,6 +125,24 @@ Deploy order: apply `20261226000001_fm_intelligence.sql` first, then the code. T
 
 Not included: MFA, usage limits per plan, card payments, scheduled reports, PowerPoint export of the client report (ask the assistant in chat for one), semantic search.
 
+## Salon front desk
+
+A workspace whose industry is `salon` gets a front desk instead of the assistant pages: Home, Requests, Enquiries,
+Follow-ups, Customers and Settings, in English and Arabic. Salons sign up at
+`/en/sign-up?next=%2Fapp%2Fonboarding%3Ftype%3Dsalon` (or `/ar/...`).
+
+- **Booking page:** `/{en|ar}/book/{slug}`, off until the owner adds a service and switches it on. A visitor sends a
+  *request*; it is an appointment only after the salon confirms it.
+- **Nothing is sent to customers automatically.** Answering a request prepares a WhatsApp message that staff send themselves.
+- **Email alerts** for new requests need `RESEND_API_KEY` and `EMAIL_FROM`. Without them requests still arrive in the dashboard.
+- **Access:** every member handles requests, enquiries, follow-ups and customers. Settings, staff and billing are for owners
+  and admins. An expired trial is read-only and its booking page is closed.
+- **Data:** `fd_*` tables, one workspace each, protected by row level security. Visitors reach only `fd_public_page` and
+  `fd_submit_request`, which check opening hours and limit repeated requests inside the database.
+- **Deploy order:** apply `20261230000001_front_desk.sql` before deploying the code. It only adds tables, functions and one
+  allowed industry value.
+- **Not included yet:** clinics, WhatsApp or chatbot conversations flowing in, live calendars, reminders and reports.
+
 ## Pricing and payment (confirmed by the owner)
 
 - 30 days free, no card, then **USD 5 per active user per month** (confirmed: per user, not per company). Stored in `saas_plans` and editable in `/admin/workspaces`.

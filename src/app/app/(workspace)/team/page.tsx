@@ -7,6 +7,7 @@ import { DEPARTMENTS, departmentLabel } from "@/lib/fm/departments";
 import { getFmDictionary } from "@/lib/fm/i18n";
 import { JobRoleOptions } from "@/components/workspace/job-role-options";
 import { AppFlash } from "@/components/workspace/flash";
+import { isSalon } from "@/lib/desk/server";
 import { InviteForm } from "@/components/workspace/invite-form";
 import { Card, Field, SubmitButton, inputClass } from "@/components/admin/ui";
 import { addCustomRole, addDepartment, revokeInvitation, updateMember } from "../../actions";
@@ -21,6 +22,8 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
   const fm = getFmDictionary(locale).access;
   const tm = t.team;
   const writable = canUseAssistant(status);
+  // Salons only choose what a person may see; job roles and departments belong to the assistant.
+  const salon = isSalon(workspace.industry);
 
   const [{ data: members }, { data: invites }, { data: departments }] = await Promise.all([
     supabase
@@ -58,7 +61,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
   return (
     <div>
       <h1 className="mb-2 text-2xl font-bold">{tm.title}</h1>
-      <p className="mb-6 max-w-3xl text-sm text-slate-400">{tm.billingRule} {fm.hint}</p>
+      <p className="mb-6 max-w-3xl text-sm text-slate-400">{tm.billingRule} {!salon && fm.hint}</p>
       <AppFlash searchParams={sp} t={t} locale={locale} />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
@@ -75,7 +78,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
                     <div className="md:col-span-6 flex flex-wrap items-baseline gap-2">
                       <span className="font-medium">{m.full_name || "—"}</span>
                       {self && <span className="text-xs text-cyan">({tm.you})</span>}
-                      <span className="text-xs text-slate-500">{jobRoleLabel(m.job_role, locale, customRoles)}</span>
+                      {!salon && <span className="text-xs text-slate-500">{jobRoleLabel(m.job_role, locale, customRoles)}</span>}
                     </div>
                     <select name="accessRole" defaultValue={m.access_role} disabled={locked || self} className={`${inputClass} md:col-span-1`} aria-label={tm.accessRole}>
                       {m.access_role === "owner" && <option value="owner">{ACCESS_ROLE_LABELS.owner[locale]}</option>}
@@ -84,6 +87,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
                       <option value="employee">{ACCESS_ROLE_LABELS.employee[locale]}</option>
                     </select>
                     {(locked || self) && <input type="hidden" name="accessRole" value={m.access_role} />}
+                    {salon ? <><input type="hidden" name="jobRole" value={m.job_role} /><input type="hidden" name="department" value={m.department_id ?? ""} /></> : <>
                     <select name="jobRole" defaultValue={m.job_role} disabled={locked && !self} className={`${inputClass} md:col-span-2`} aria-label={tm.jobRole}>
                       <JobRoleOptions locale={locale} labels={dict.auth} custom={customOptions} />
                     </select>
@@ -92,13 +96,14 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
                       <option value="">{tm.none}</option>
                       {deptOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
+                    </>}
                     <select name="status" defaultValue={m.status} disabled={locked || self} className={inputClass} aria-label={tm.status}>
                       <option value="active">{tm.active}</option>
                       <option value="deactivated">{tm.deactivated}</option>
                     </select>
                     {(locked || self) && <input type="hidden" name="status" value={m.status} />}
                     {/* Managers and above always see every department, so only employees need a choice. */}
-                    {m.access_role === "employee" && (
+                    {!salon && m.access_role === "employee" && (
                       <fieldset className="md:col-span-6">
                         <input type="hidden" name="fmAccess" value="1" />
                         <legend className="mb-1.5 text-xs text-slate-400">{fm.departments}</legend>
@@ -133,7 +138,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
                     <span className="min-w-0">
                       <span className="block break-all">{inv.email}</span>
                       <span className="text-xs text-slate-500">
-                        {ACCESS_ROLE_LABELS[inv.access_role as "admin"][locale]} · {jobRoleLabel(inv.job_role, locale, customRoles)} · {tm.expires} {fmt.format(new Date(inv.expires_at))}
+                        {ACCESS_ROLE_LABELS[inv.access_role as "admin"][locale]} · {!salon && `${jobRoleLabel(inv.job_role, locale, customRoles)} · `} {tm.expires} {fmt.format(new Date(inv.expires_at))}
                       </span>
                     </span>
                     <form action={revokeInvitation}>
@@ -150,8 +155,9 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
         <div className="space-y-6">
           <Card>
             <h2 className="mb-4 font-semibold">{tm.invite}</h2>
-            <InviteForm labels={tm} accessRoles={accessOptions} jobRoleOptions={<JobRoleOptions locale={locale} labels={dict.auth} custom={customOptions} />} departments={deptOptions} errors={errorText} />
+            <InviteForm labels={tm} accessRoles={accessOptions} jobRoleOptions={<JobRoleOptions locale={locale} labels={dict.auth} custom={customOptions} />} departments={deptOptions} errors={errorText} simple={salon} />
           </Card>
+          {!salon && <>
           <Card>
             <h2 className="mb-3 font-semibold">{tm.departments}</h2>
             <ul className="mb-3 flex flex-wrap gap-2">
@@ -173,6 +179,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/app/team">)
               <SubmitButton>{tm.addRole}</SubmitButton>
             </form>
           </Card>
+          </>}
         </div>
       </div>
     </div>

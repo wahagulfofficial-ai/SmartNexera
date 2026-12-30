@@ -1,5 +1,6 @@
 "use client";
 
+import { getDeskDictionary } from "@/lib/desk/i18n";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -33,6 +34,8 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
   const lang = locale === "ar" ? "ar" : "en";
   const resetHref = `/${locale}/forgot-password${email.includes("@") ? `?email=${encodeURIComponent(email)}` : ""}`;
   const invited = next.startsWith("/app/invite/");
+  // Salon owners come from /sign-up?next=/app/onboarding?type=salon and skip the assistant's job role questions.
+  const salon = next === "/app/onboarding?type=salon";
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -158,22 +161,22 @@ export function AuthForm({ mode, locale, t, configured }: { mode: Mode; locale: 
           {!invited && (
             <>
               <label className="block">
-                <span className={label}>{t.companyName}</span>
+                <span className={label}>{salon ? getDeskDictionary(lang).onboarding.salon : t.companyName}</span>
                 <input name="company" required minLength={2} maxLength={120} autoComplete="organization" className={inputClass} />
               </label>
-              <label className="block">
+              {!salon && <label className="block">
                 <span className={label}>{t.jobRole}</span>
                 <select name="jobRole" defaultValue="fm_manager" className={inputClass}>
                   <JobRoleOptions locale={lang} labels={t} />
                 </select>
-              </label>
-              <label className="block">
+              </label>}
+              {!salon && <label className="block">
                 <span className={label}>{t.department}</span>
                 <select name="department" defaultValue="" className={inputClass}>
                   <option value="">{t.noDepartment}</option>
                   {DEPARTMENTS.map((d) => <option key={d} value={d}>{departmentLabel(d, lang)}</option>)}
                 </select>
-              </label>
+              </label>}
             </>
           )}
           <div className="grid gap-4 sm:grid-cols-2">

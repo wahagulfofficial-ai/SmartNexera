@@ -13,12 +13,15 @@ export function InviteForm({
   jobRoleOptions,
   departments,
   errors,
+  simple = false,
 }: {
   labels: { name: string; email: string; accessRole: string; jobRole: string; department: string; none: string; sendInvite: string; copyLink: string; emailed: string; notEmailed: string };
   accessRoles: Option[];
   jobRoleOptions: ReactNode;
   departments: Option[];
   errors: Record<string, string>;
+  /** Leaves out job role and department. */
+  simple?: boolean;
 }) {
   const [state, action, pending] = useActionState<InviteState, FormData>(inviteMember, { ok: false });
   const field = "mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400";
@@ -33,20 +36,20 @@ export function InviteForm({
             {accessRoles.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
-        <label className="block">
+        {!simple && <label className="block">
           <span className={field}>{labels.jobRole}</span>
           <select name="jobRole" defaultValue="other" className={inputClass}>
             {jobRoleOptions}
           </select>
-        </label>
+        </label>}
       </div>
-      <label className="block">
+      {!simple && <label className="block">
         <span className={field}>{labels.department}</span>
         <select name="department" defaultValue="" className={inputClass}>
           <option value="">{labels.none}</option>
           {departments.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
-      </label>
+      </label>}
       <button type="submit" disabled={pending} className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-600 disabled:opacity-60">
         {pending && <Loader2 className="h-4 w-4 animate-spin" />} {labels.sendInvite}
       </button>
