@@ -19,6 +19,13 @@ type Other = { id: string; title: string; ext: string };
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:border-white/35 hover:text-white disabled:opacity-40";
 const main = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-600 disabled:opacity-50";
 
+/** The address answers with a download, so the page stays where it is. */
+function getFile(id: string, version: number, as: string) {
+  const a = document.createElement("a");
+  a.href = `/api/workspace/docs/${id}/file?v=${version}&as=${as}`;
+  a.click();
+}
+
 export function DocWorkspace({ initial, others, locale, ask, withIds }: { initial: DocState; others: Other[]; locale: string; ask?: string; withIds: string[] }) {
   const t = getDmDictionary(locale);
   const router = useRouter();
@@ -30,6 +37,7 @@ export function DocWorkspace({ initial, others, locale, ask, withIds }: { initia
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const [waiting, setWaiting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const wanted = useRef<{ as: string; version: number } | null>(null);
   const base = `/${s.id}`;
   const version = look ?? s.current;
 
@@ -41,6 +49,16 @@ export function DocWorkspace({ initial, others, locale, ask, withIds }: { initia
     return d;
   }, [initial.id]);
 
+  /** Hands over the file someone asked for once it is ready, or says why it isn't. */
+  const settle = useCallback((d: DocState | null | undefined) => {
+    const w = wanted.current;
+    if (!w || !d || d.job) return;
+    wanted.current = null;
+    setWaiting(null);
+    if (d.view?.exports.includes(w.as)) getFile(d.id, w.version, w.as);
+    else setNote({ bad: true, text: errorText(t, { error: d.lastError?.code, message: d.lastError?.message }) });
+  }, [t]);
+
   // While something is running, ask how it is going. Slower the longer it takes.
   const jobId = s.job?.id;
   useEffect(() => {
@@ -51,6 +69,7 @@ export function DocWorkspace({ initial, others, locale, ask, withIds }: { initia
     const tick = async () => {
       const d = await load(look);
       if (d && !d.job) {
+        settle(d);
         // Show the new version as soon as it is there.
         if (d.current !== before) { setLook(null); setTab("document"); if (look) void load(); }
         return;
@@ -70,28 +89,23 @@ export function DocWorkspace({ initial, others, locale, ask, withIds }: { initia
       after?.(r);
       return true;
     } catch (e) {
+      wanted.current = null;
+      setWaiting(null);
       setNote({ bad: true, text: errorText(t, e as ApiError) });
       return false;
     } finally {
       setBusy(false);
-      await load(look);
+      settle(await load(look));
     }
-  }, [base, load, look, t]);
-
-  // A download in another format is made first, then fetched.
-  const ready = s.view?.exports;
-  useEffect(() => {
-    if (!waiting || s.job) return;
-    if (ready?.includes(waiting)) window.location.assign(`/api/workspace/docs/${s.id}/file?v=${version}&as=${waiting}`);
-    else if (s.lastError) setNote({ bad: true, text: errorText(t, { error: s.lastError.code, message: s.lastError.message }) });
-    else return;
-    setWaiting(null);
-  }, [waiting, ready, s.job, s.lastError, s.id, version, t]);
+  }, [base, load, look, settle, t]);
 
   async function download(as: string) {
     const own = s.versions.find((v) => v.number === version)?.ext;
-    if (as === own || s.view?.exports.includes(as)) { window.location.assign(`/api/workspace/docs/${s.id}/file?v=${version}&as=${as}`); return; }
-    if (await act({ action: "export", version, format: as })) setWaiting(as);
+    if (as === own || s.view?.exports.includes(as)) { getFile(s.id, version, as); return; }
+    // A download in another format is made first, then fetched.
+    wanted.current = { as, version };
+    setWaiting(as);
+    await act({ action: "export", version, format: as });
   }
   const show = (n: number) => { setLook(n === s.current ? null : n); void load(n); setTab("document"); };
   async function send(value = text) {

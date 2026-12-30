@@ -115,4 +115,24 @@ reset role;
 do $$ begin
   assert not (select public from storage.buckets where id = 'docmaster'), 'files are private';
 end $$;
+-- The admin overview: platform administrators only, and never a title.
+insert into auth.users (id, email) values ('60000000-0000-0000-0000-00000000000e', 'boss@dm.test');
+insert into public.user_roles (user_id, role) values ('60000000-0000-0000-0000-00000000000e', 'owner');
+select pg_temp.as_user('60000000-0000-0000-0000-00000000000a') \gset
+select pg_temp.fails('select public.dm_admin_overview()', 'forbidden') \gset
+reset role;
+select pg_temp.as_user('60000000-0000-0000-0000-00000000000e') \gset
+do $$ declare o jsonb := public.dm_admin_overview(); begin
+  assert (o->>'documents')::int >= 2 and (o->>'failed')::int = 1, 'overview counts';
+  assert o->'failures'->0->>'error_code' = 'timeout' and jsonb_array_length(o->'workspaces') = 2, 'failures and customers are listed';
+  assert o::text not ilike '%title%', 'no titles';
+  assert (select count(*) from public.dm_documents) = 0, 'a platform admin reads no documents of customers';
+end $$;
+reset role;
+-- A copy in another format is remembered and counted
+do $$ declare b bigint; begin
+  select size_bytes into b from public.dm_versions where document_id = pg_temp.v('private') and number = 1;
+  perform public.dm_add_export(pg_temp.v('private'), 1, 'pdf', 'x/y.pdf', 50);
+  assert (select size_bytes = b + 50 and exports->'pdf'->>'path' = 'x/y.pdf' from public.dm_versions where document_id = pg_temp.v('private') and number = 1), 'export is kept';
+end $$;
 rollback;

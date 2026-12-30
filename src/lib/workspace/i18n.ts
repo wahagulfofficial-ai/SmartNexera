@@ -124,7 +124,7 @@ const en = {
     invited: "You were invited to join a workspace. Sign in or create an account with the invited email address.",
   },
   app: {
-    nav: { myDay: "My Day", facility: "Facility", tasks: "Tasks", team: "Team", billing: "Billing", settings: "Settings", account: "Account", signOut: "Sign out" },
+    nav: { myDay: "My Day", facility: "Facility", documents: "Documents", tasks: "Tasks", team: "Team", billing: "Billing", settings: "Settings", account: "Account", signOut: "Sign out" },
     trialBanner: (days: number) => `Free trial: ${days} ${days === 1 ? "day" : "days"} left`,
     expiredBanner: "Your free trial has ended. Your data is safe and read-only. Ask your workspace owner to subscribe to continue using the assistant.",
     suspendedBanner: "This workspace is suspended. Contact SmartNexera support.",
@@ -437,7 +437,7 @@ const ar: WorkspaceDictionary = {
     invited: "تمت دعوتك للانضمام إلى مساحة عمل. سجّل الدخول أو أنشئ حساباً بالبريد المدعو.",
   },
   app: {
-    nav: { myDay: "يومي", facility: "المرافق", tasks: "المهام", team: "الفريق", billing: "الفوترة", settings: "الإعدادات", account: "الحساب", signOut: "تسجيل الخروج" },
+    nav: { myDay: "يومي", facility: "المرافق", documents: "المستندات", tasks: "المهام", team: "الفريق", billing: "الفوترة", settings: "الإعدادات", account: "الحساب", signOut: "تسجيل الخروج" },
     trialBanner: (days: number) => `التجربة المجانية: متبقٍ ${days} ${days === 1 ? "يوم" : "أيام"}`,
     expiredBanner: "انتهت التجربة المجانية. بياناتك آمنة ومتاحة للقراءة فقط. اطلب من مالك مساحة العمل الاشتراك لمواصلة استخدام المساعد.",
     suspendedBanner: "مساحة العمل هذه موقوفة. تواصل مع دعم SmartNexera.",

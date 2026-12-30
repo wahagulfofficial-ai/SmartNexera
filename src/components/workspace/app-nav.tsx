@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Building2, CalendarCheck, CalendarClock, ContactRound, House, MessageCircleQuestion, CheckSquare, CreditCard, Settings, UserRound, Users } from "lucide-react";
+import { Bell, Building2, CalendarCheck, CalendarClock, ContactRound, House, MessageCircleQuestion, CheckSquare, CreditCard, FileText, Settings, UserRound, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 type Item = { href: string; label: string; icon: LucideIcon; admin?: boolean };
 
-export function AppNav({ labels, desk, isAdmin }: { desk?: Record<"home" | "requests" | "enquiries" | "followUps" | "customers" | "settings" | "team" | "billing" | "account", string>; labels: Record<"myDay" | "tasks" | "facility" | "team" | "billing" | "settings" | "account", string>; isAdmin: boolean }) {
+export function AppNav({ labels, desk, isAdmin }: { desk?: Record<"home" | "requests" | "enquiries" | "followUps" | "customers" | "settings" | "team" | "billing" | "account", string>; labels: Record<"myDay" | "tasks" | "facility" | "documents" | "team" | "billing" | "settings" | "account", string>; isAdmin: boolean }) {
   const pathname = usePathname();
   // A salon gets the front desk instead of the assistant and facility pages.
   const items: Item[] = desk ? [
@@ -24,6 +24,7 @@ export function AppNav({ labels, desk, isAdmin }: { desk?: Record<"home" | "requ
     { href: "/app", label: labels.myDay, icon: CalendarCheck },
     { href: "/app/tasks", label: labels.tasks, icon: CheckSquare },
     { href: "/app/fm", label: labels.facility, icon: Building2 },
+    { href: "/app/docs", label: labels.documents, icon: FileText },
     { href: "/app/team", label: labels.team, icon: Users, admin: true },
     { href: "/app/billing", label: labels.billing, icon: CreditCard, admin: true },
     { href: "/app/settings", label: labels.settings, icon: Settings, admin: true },

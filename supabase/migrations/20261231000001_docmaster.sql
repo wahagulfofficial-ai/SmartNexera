@@ -316,6 +316,36 @@ as $$
   where document_id = doc and number = p_number;
 $$;
 
+-- For /admin/docmaster. Counts and error codes only: no titles, no file names, no text.
+create function public.dm_admin_overview()
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare month_start timestamptz := date_trunc('month', now() at time zone 'utc') at time zone 'utc';
+begin
+  if public.is_admin() is not true then raise exception 'forbidden' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'documents', (select count(*) from public.dm_documents where deleted_at is null),
+    'versions', (select count(*) from public.dm_versions),
+    'users', (select count(distinct user_id) from public.dm_jobs where created_at > now() - interval '30 days'),
+    'jobs', (select count(*) from public.dm_jobs where created_at >= month_start),
+    'failed', (select count(*) from public.dm_jobs where created_at >= month_start and status = 'failed'),
+    'running', (select count(*) from public.dm_jobs where status = 'running'),
+    'input_tokens', (select coalesce(sum(input_tokens), 0) from public.dm_usage where created_at >= month_start),
+    'output_tokens', (select coalesce(sum(output_tokens), 0) from public.dm_usage where created_at >= month_start),
+    'storage_bytes', (select coalesce(sum(size_bytes), 0) from public.dm_versions) + (select coalesce(sum(size_bytes), 0) from public.dm_templates),
+    'models', (select coalesce(jsonb_agg(m order by m.calls desc), '[]'::jsonb) from (
+      select model, count(*) as calls, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens from public.dm_usage where created_at >= month_start group by model limit 20) m),
+    'failures', (select coalesce(jsonb_agg(f order by f.created_at desc), '[]'::jsonb) from (
+      select j.id, j.kind, j.error_code, j.created_at, w.name as workspace from public.dm_jobs j join public.workspaces w on w.id = j.workspace_id
+      where j.status = 'failed' order by j.created_at desc limit 25) f),
+    'workspaces', (select coalesce(jsonb_agg(x order by x.jobs desc, x.name), '[]'::jsonb) from (
+      select w.id, w.name, (public.dm_plan(w.id)).key as plan, u.jobs, u.ai_tokens, u.storage_bytes
+      from public.workspaces w cross join lateral public.dm_usage_now(w.id) u
+      order by u.jobs desc, w.name limit 200) x)
+  );
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Access
 -- ---------------------------------------------------------------------------
@@ -349,8 +379,8 @@ create policy "admins read usage" on public.dm_usage for select to authenticated
 
 revoke all on function public.dm_can_read(uuid), public.dm_plan(uuid), public.dm_usage_now(uuid), public.dm_my_usage(uuid),
   public.dm_start_job(uuid, uuid, text, uuid, jsonb, bigint), public.dm_add_version(uuid, uuid, text, text, text, bigint, text, integer, jsonb, jsonb, jsonb),
-  public.dm_add_export(uuid, integer, text, text, bigint) from public, anon, authenticated;
-grant execute on function public.dm_can_read(uuid), public.dm_my_usage(uuid) to authenticated;
+  public.dm_add_export(uuid, integer, text, text, bigint), public.dm_admin_overview() from public, anon, authenticated;
+grant execute on function public.dm_can_read(uuid), public.dm_my_usage(uuid), public.dm_admin_overview() to authenticated;
 grant execute on function public.dm_plan(uuid), public.dm_usage_now(uuid), public.dm_start_job(uuid, uuid, text, uuid, jsonb, bigint),
   public.dm_add_version(uuid, uuid, text, text, text, bigint, text, integer, jsonb, jsonb, jsonb),
   public.dm_add_export(uuid, integer, text, text, bigint) to service_role;

@@ -57,6 +57,7 @@ const groups: Group[] = [
     label: "AI Assistant SaaS",
     items: [
       { href: "/admin/workspaces", label: "Customers & Plan", icon: Building2, roles: ADMIN },
+      { href: "/admin/docmaster", label: "DocMaster", icon: FileText, roles: ADMIN },
     ],
   },
   {

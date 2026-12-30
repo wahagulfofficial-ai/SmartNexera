@@ -20,7 +20,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   ]);
   const who = new Map((staff.data ?? []).map((s) => [s.user_id as string, (s.full_name as string) || (s.role as string)]));
   const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
-  const entities = ["leads", "companies", "contacts", "opt_out_records", "communication_consents", "user_roles", "pricing", "services", "site_settings", "private_settings"];
+  const entities = ["leads", "companies", "contacts", "opt_out_records", "communication_consents", "user_roles", "pricing", "services", "site_settings", "private_settings", "dm_plans", "dm_workspace_plans", "dm_settings"];
 
   return (
     <>

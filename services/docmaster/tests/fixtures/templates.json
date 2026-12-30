@@ -1,0 +1,2415 @@
+[
+ {
+  "template": "company_profile",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Company profile",
+    "title": "Company Profile",
+    "blocks": [
+     {
+      "type": "heading",
+      "text": "About us",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "About the company text"
+     },
+     {
+      "type": "heading",
+      "text": "Vision",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Vision text"
+     },
+     {
+      "type": "heading",
+      "text": "Mission",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Mission text"
+     },
+     {
+      "type": "heading",
+      "text": "Our services",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Services text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Why customers choose us",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Why customers choose us text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Clients and projects",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Main clients or projects text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Contact",
+      "level": 1
+     },
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Company",
+        "{{company}}"
+       ],
+       [
+        "Address",
+        "{{address}}"
+       ],
+       [
+        "Phone",
+        "{{phone}}"
+       ],
+       [
+        "Email",
+        "{{email}}"
+       ],
+       [
+        "Website",
+        "{{website}}"
+       ]
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "business_proposal",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Business proposal - Prepared for text",
+    "title": "Business Proposal",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Prepared for",
+        "Prepared for text"
+       ],
+       [
+        "Subject",
+        "Subject text"
+       ],
+       [
+        "Date",
+        "2027-01-15"
+       ],
+       [
+        "Prepared by",
+        "{{company}}"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Summary",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Summary text"
+     },
+     {
+      "type": "heading",
+      "text": "Your need",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "What the client needs text"
+     },
+     {
+      "type": "heading",
+      "text": "Scope of work",
+      "level": 1
+     },
+     {
+      "type": "numbered",
+      "items": [
+       "Scope of work text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Timeline",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Stage",
+        "Work",
+        "Duration"
+       ],
+       [
+        "Stage 1",
+        "Work 1",
+        "Duration 1"
+       ],
+       [
+        "Stage 2",
+        "Work 2",
+        "Duration 2"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Investment",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Price and payment terms text"
+     },
+     {
+      "type": "heading",
+      "text": "Acceptance",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Please sign below to accept this proposal."
+     },
+     {
+      "type": "signature",
+      "items": [
+       "For {{company}}",
+       "For Prepared for text"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "company_letter",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Company letter - Subject text",
+    "title": "",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Date",
+        "2027-01-15"
+       ],
+       [
+        "Reference",
+        "Our reference text"
+       ],
+       [
+        "To",
+        "To text"
+       ],
+       [
+        "Address",
+        "Address text"
+       ]
+      ]
+     },
+     {
+      "type": "paragraph",
+      "text": "**Subject: Subject text**"
+     },
+     {
+      "type": "paragraph",
+      "text": "Greeting text"
+     },
+     {
+      "type": "paragraph",
+      "text": "Letter text text"
+     },
+     {
+      "type": "paragraph",
+      "text": "Yours faithfully,"
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Signed by (name and title) text"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "agreement",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Agreement",
+    "title": "Service Agreement",
+    "blocks": [
+     {
+      "type": "paragraph",
+      "text": "This agreement is made between **{{company}}**, of {{address}} (the \"First Party\"), and **Second party text**, of Second party address text (the \"Second Party\")."
+     },
+     {
+      "type": "heading",
+      "text": "1. Services",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "The First Party will provide these services to the Second Party:"
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Services text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "2. Term",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "This agreement starts on 2027-01-15 and ends on 2027-01-15, unless it is ended earlier under clause 6."
+     },
+     {
+      "type": "heading",
+      "text": "3. Fees and payment",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Fees and payment text"
+     },
+     {
+      "type": "heading",
+      "text": "4. Responsibilities",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "The Second Party gives the First Party the access, information and approvals that the services need, in good time. The First Party carries out the services with reasonable skill and care."
+     },
+     {
+      "type": "heading",
+      "text": "5. Confidentiality",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Each party keeps the other party's confidential information private and uses it only for this agreement. This continues after the agreement ends."
+     },
+     {
+      "type": "heading",
+      "text": "6. Ending the agreement",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Either party may end this agreement with Notice period to end the agreement text of written notice. Fees for services already provided remain payable."
+     },
+     {
+      "type": "heading",
+      "text": "7. Changes",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "A change to this agreement is valid only when it is in writing and signed by both parties."
+     },
+     {
+      "type": "heading",
+      "text": "8. Governing law",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "This agreement is governed by the laws of Governing law text."
+     },
+     {
+      "type": "signature",
+      "items": [
+       "For the First Party",
+       "For the Second Party"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "meeting_minutes",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Meeting minutes - Meeting subject text",
+    "title": "Minutes of Meeting",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Subject",
+        "Meeting subject text"
+       ],
+       [
+        "Date",
+        "2027-01-15"
+       ],
+       [
+        "Time",
+        "Time text"
+       ],
+       [
+        "Place",
+        "Place text"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Attendees",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Attendees text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Discussion",
+      "level": 1
+     },
+     {
+      "type": "numbered",
+      "items": [
+       "Discussion text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Decisions",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Decisions text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Actions",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Action",
+        "Owner",
+        "Due date"
+       ],
+       [
+        "Action 1",
+        "Owner 1",
+        "Due date 1"
+       ],
+       [
+        "Action 2",
+        "Owner 2",
+        "Due date 2"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Next meeting",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Next meeting text"
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "project_report",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Project report - Project text",
+    "title": "Project Report",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Project",
+        "Project text"
+       ],
+       [
+        "Period",
+        "Reporting period text"
+       ],
+       [
+        "Prepared by",
+        "Prepared by text"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Summary",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Summary text"
+     },
+     {
+      "type": "heading",
+      "text": "Progress",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Work",
+        "Planned",
+        "Actual",
+        "Status"
+       ],
+       [
+        "Work 1",
+        "Planned 1",
+        "Actual 1",
+        "Status 1"
+       ],
+       [
+        "Work 2",
+        "Planned 2",
+        "Actual 2",
+        "Status 2"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Risks and issues",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Risk or issue",
+        "Effect",
+        "Action"
+       ],
+       [
+        "Risk or issue 1",
+        "Effect 1",
+        "Action 1"
+       ],
+       [
+        "Risk or issue 2",
+        "Effect 2",
+        "Action 2"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Next steps",
+      "level": 1
+     },
+     {
+      "type": "numbered",
+      "items": [
+       "Next steps text"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "sales_invoice",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "Sales invoice - Customer name text",
+    "kind": "invoice",
+    "language": "en",
+    "currency": "QAR",
+    "customer": {
+     "name": "Customer name text",
+     "address": "Customer address text",
+     "phone": "Customer phone text",
+     "tax_number": "Customer tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "10"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "20"
+     }
+    ],
+    "vat_rate": "5",
+    "discount_percent": "5",
+    "number": "Invoice number text",
+    "date": "2027-01-15",
+    "due_date": "2027-01-15",
+    "valid_until": null,
+    "reference": "Reference or PO number text",
+    "notes": "Notes text",
+    "terms": "Terms text"
+   }
+  }
+ },
+ {
+  "template": "sales_invoice",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "فاتورة مبيعات - Customer name text",
+    "kind": "invoice",
+    "language": "ar",
+    "currency": "QAR",
+    "customer": {
+     "name": "Customer name text",
+     "address": "Customer address text",
+     "phone": "Customer phone text",
+     "tax_number": "Customer tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "10"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "20"
+     }
+    ],
+    "vat_rate": "5",
+    "discount_percent": "5",
+    "number": "Invoice number text",
+    "date": "2027-01-15",
+    "due_date": "2027-01-15",
+    "valid_until": null,
+    "reference": "Reference or PO number text",
+    "notes": "Notes text",
+    "terms": "Terms text"
+   }
+  }
+ },
+ {
+  "template": "purchase_invoice",
+  "step": {
+   "op": "create_workbook",
+   "args": {
+    "new_file": "n1",
+    "name": "Purchase invoice record",
+    "sheets": [
+     {
+      "name": "Purchase invoices",
+      "rows": [
+       [
+        "Date",
+        "Supplier",
+        "Invoice no.",
+        "Net amount",
+        "VAT",
+        "Total",
+        "Due date",
+        "Status"
+       ],
+       [
+        "Date 1",
+        "Supplier 1",
+        "Invoice no. 1",
+        "10",
+        "10",
+        "=D2+E2",
+        "Due date 1",
+        "Status 1"
+       ],
+       [
+        "Date 2",
+        "Supplier 2",
+        "Invoice no. 2",
+        "20",
+        "20",
+        "=D3+E3",
+        "Due date 2",
+        "Status 2"
+       ]
+      ],
+      "total_columns": [
+       "D",
+       "E",
+       "F"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "template": "quotation",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "Quotation - Customer name text",
+    "kind": "quotation",
+    "language": "en",
+    "currency": "QAR",
+    "customer": {
+     "name": "Customer name text",
+     "address": "Customer address text",
+     "phone": "Customer phone text",
+     "tax_number": "Customer tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "10"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "20"
+     }
+    ],
+    "vat_rate": "5",
+    "discount_percent": "5",
+    "number": "Quotation number text",
+    "date": "2027-01-15",
+    "due_date": null,
+    "valid_until": "2027-01-15",
+    "reference": null,
+    "notes": "Notes text",
+    "terms": "Terms text"
+   }
+  }
+ },
+ {
+  "template": "quotation",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "عرض سعر - Customer name text",
+    "kind": "quotation",
+    "language": "ar",
+    "currency": "QAR",
+    "customer": {
+     "name": "Customer name text",
+     "address": "Customer address text",
+     "phone": "Customer phone text",
+     "tax_number": "Customer tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "10"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "20"
+     }
+    ],
+    "vat_rate": "5",
+    "discount_percent": "5",
+    "number": "Quotation number text",
+    "date": "2027-01-15",
+    "due_date": null,
+    "valid_until": "2027-01-15",
+    "reference": null,
+    "notes": "Notes text",
+    "terms": "Terms text"
+   }
+  }
+ },
+ {
+  "template": "receipt",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "Receipt - Customer name text",
+    "kind": "receipt",
+    "language": "en",
+    "currency": "QAR",
+    "customer": {
+     "name": "Customer name text",
+     "address": "Customer address text",
+     "phone": "Customer phone text",
+     "tax_number": "Customer tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "10"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "20"
+     }
+    ],
+    "vat_rate": "5",
+    "discount_percent": "5",
+    "number": "Receipt number text",
+    "date": "2027-01-15",
+    "due_date": null,
+    "valid_until": null,
+    "reference": "Payment for / reference text",
+    "notes": "Notes text",
+    "terms": null
+   }
+  }
+ },
+ {
+  "template": "receipt",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "سند قبض - Customer name text",
+    "kind": "receipt",
+    "language": "ar",
+    "currency": "QAR",
+    "customer": {
+     "name": "Customer name text",
+     "address": "Customer address text",
+     "phone": "Customer phone text",
+     "tax_number": "Customer tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "10"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "20"
+     }
+    ],
+    "vat_rate": "5",
+    "discount_percent": "5",
+    "number": "Receipt number text",
+    "date": "2027-01-15",
+    "due_date": null,
+    "valid_until": null,
+    "reference": "Payment for / reference text",
+    "notes": "Notes text",
+    "terms": null
+   }
+  }
+ },
+ {
+  "template": "purchase_order",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "Purchase order - Supplier name text",
+    "kind": "purchase_order",
+    "language": "en",
+    "currency": "QAR",
+    "customer": {
+     "name": "Supplier name text",
+     "address": "Supplier address text",
+     "phone": "Supplier phone text",
+     "tax_number": "Supplier tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "10"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "20"
+     }
+    ],
+    "vat_rate": "5",
+    "discount_percent": "5",
+    "number": "PO number text",
+    "date": "2027-01-15",
+    "due_date": null,
+    "valid_until": null,
+    "reference": "Reference text",
+    "notes": "Notes text",
+    "terms": "Terms text"
+   }
+  }
+ },
+ {
+  "template": "purchase_order",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "أمر شراء - Supplier name text",
+    "kind": "purchase_order",
+    "language": "ar",
+    "currency": "QAR",
+    "customer": {
+     "name": "Supplier name text",
+     "address": "Supplier address text",
+     "phone": "Supplier phone text",
+     "tax_number": "Supplier tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "10"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "20"
+     }
+    ],
+    "vat_rate": "5",
+    "discount_percent": "5",
+    "number": "PO number text",
+    "date": "2027-01-15",
+    "due_date": null,
+    "valid_until": null,
+    "reference": "Reference text",
+    "notes": "Notes text",
+    "terms": "Terms text"
+   }
+  }
+ },
+ {
+  "template": "delivery_note",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "Delivery note - Customer name text",
+    "kind": "delivery_note",
+    "language": "en",
+    "currency": null,
+    "customer": {
+     "name": "Customer name text",
+     "address": "Customer address text",
+     "phone": "Customer phone text",
+     "tax_number": "Customer tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "0"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "0"
+     }
+    ],
+    "vat_rate": null,
+    "discount_percent": null,
+    "number": "Delivery note number text",
+    "date": "2027-01-15",
+    "due_date": null,
+    "valid_until": null,
+    "reference": "Order or invoice number text",
+    "notes": "Notes text",
+    "terms": null
+   }
+  }
+ },
+ {
+  "template": "delivery_note",
+  "step": {
+   "op": "create_invoice",
+   "args": {
+    "new_file": "n1",
+    "name": "إشعار تسليم - Customer name text",
+    "kind": "delivery_note",
+    "language": "ar",
+    "currency": null,
+    "customer": {
+     "name": "Customer name text",
+     "address": "Customer address text",
+     "phone": "Customer phone text",
+     "tax_number": "Customer tax number text"
+    },
+    "items": [
+     {
+      "description": "Description 1",
+      "unit": "Unit 1",
+      "quantity": "10",
+      "unit_price": "0"
+     },
+     {
+      "description": "Description 2",
+      "unit": "Unit 2",
+      "quantity": "20",
+      "unit_price": "0"
+     }
+    ],
+    "vat_rate": null,
+    "discount_percent": null,
+    "number": "Delivery note number text",
+    "date": "2027-01-15",
+    "due_date": null,
+    "valid_until": null,
+    "reference": "Order or invoice number text",
+    "notes": "Notes text",
+    "terms": null
+   }
+  }
+ },
+ {
+  "template": "expense_report",
+  "step": {
+   "op": "create_workbook",
+   "args": {
+    "new_file": "n1",
+    "name": "Expense report - Employee text",
+    "sheets": [
+     {
+      "name": "Expenses",
+      "rows": [
+       [
+        "Date",
+        "Category",
+        "Description",
+        "Amount"
+       ],
+       [
+        "Date 1",
+        "Category 1",
+        "Description 1",
+        "10"
+       ],
+       [
+        "Date 2",
+        "Category 2",
+        "Description 2",
+        "20"
+       ]
+      ],
+      "total_columns": [
+       "D"
+      ]
+     },
+     {
+      "name": "Summary",
+      "rows": [
+       [
+        "Item",
+        "Value"
+       ],
+       [
+        "Employee",
+        "Employee text"
+       ],
+       [
+        "Period",
+        "Period text"
+       ],
+       [
+        "Category 1",
+        "=SUMIF(Expenses!B2:B3,\"Category 1\",Expenses!D2:D3)"
+       ],
+       [
+        "Category 2",
+        "=SUMIF(Expenses!B2:B3,\"Category 2\",Expenses!D2:D3)"
+       ],
+       [
+        "All expenses",
+        "=SUM(Expenses!D2:D3)"
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "template": "product_catalogue",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Product catalogue",
+    "title": "Product Catalogue",
+    "blocks": [
+     {
+      "type": "paragraph",
+      "text": "Introduction text"
+     },
+     {
+      "type": "heading",
+      "text": "Category 1",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Code",
+        "Product",
+        "Description",
+        "Price"
+       ],
+       [
+        "Code 1",
+        "Product 1",
+        "Description 1",
+        "10"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Category 2",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Code",
+        "Product",
+        "Description",
+        "Price"
+       ],
+       [
+        "Code 2",
+        "Product 2",
+        "Description 2",
+        "20"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Ordering and terms",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Ordering and terms text"
+     },
+     {
+      "type": "heading",
+      "text": "Contact",
+      "level": 1
+     },
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Phone",
+        "{{phone}}"
+       ],
+       [
+        "Email",
+        "{{email}}"
+       ],
+       [
+        "Website",
+        "{{website}}"
+       ]
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "price_list",
+  "step": {
+   "op": "create_workbook",
+   "args": {
+    "new_file": "n1",
+    "name": "Price list",
+    "sheets": [
+     {
+      "name": "Price list",
+      "rows": [
+       [
+        "Code",
+        "Product",
+        "Unit",
+        "List price",
+        "Discount %",
+        "Net price"
+       ],
+       [
+        "Code 1",
+        "Product 1",
+        "Unit 1",
+        "10",
+        "10",
+        "=IF(D2=\"\",\"\",ROUND(D2*(1-N(E2)/100),2))"
+       ],
+       [
+        "Code 2",
+        "Product 2",
+        "Unit 2",
+        "20",
+        "20",
+        "=IF(D3=\"\",\"\",ROUND(D3*(1-N(E3)/100),2))"
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "template": "sales_report",
+  "step": {
+   "op": "create_workbook",
+   "args": {
+    "new_file": "n1",
+    "name": "Sales report",
+    "sheets": [
+     {
+      "name": "Sales",
+      "rows": [
+       [
+        "Product",
+        "Quantity",
+        "Unit price",
+        "Revenue",
+        "Share %"
+       ],
+       [
+        "Product 1",
+        "10",
+        "10",
+        "=B2*C2",
+        "=IF(SUM($D$2:$D$3)=0,0,ROUND(D2/SUM($D$2:$D$3)*100,1))"
+       ],
+       [
+        "Product 2",
+        "20",
+        "20",
+        "=B3*C3",
+        "=IF(SUM($D$2:$D$3)=0,0,ROUND(D3/SUM($D$2:$D$3)*100,1))"
+       ]
+      ],
+      "total_columns": [
+       "B",
+       "D"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "template": "sales_comparison",
+  "step": {
+   "op": "create_workbook",
+   "args": {
+    "new_file": "n1",
+    "name": "Sales comparison",
+    "sheets": [
+     {
+      "name": "Comparison",
+      "rows": [
+       [
+        "Product",
+        "First period text",
+        "Second period text",
+        "Difference",
+        "Change %"
+       ],
+       [
+        "Product 1",
+        "10",
+        "10",
+        "=C2-B2",
+        "=IF(N(B2)=0,\"\",ROUND(D2/B2*100,1))"
+       ],
+       [
+        "Product 2",
+        "20",
+        "20",
+        "=C3-B3",
+        "=IF(N(B3)=0,\"\",ROUND(D3/B3*100,1))"
+       ]
+      ],
+      "total_columns": [
+       "B",
+       "C",
+       "D"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "template": "customer_proposal",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Customer proposal - Customer text",
+    "title": "Proposal",
+    "blocks": [
+     {
+      "type": "paragraph",
+      "text": "Prepared for **Customer text**"
+     },
+     {
+      "type": "heading",
+      "text": "Our offer",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "What we offer text"
+     },
+     {
+      "type": "heading",
+      "text": "What you gain",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Benefits text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Options",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Option",
+        "Includes",
+        "Price"
+       ],
+       [
+        "Option 1",
+        "Includes 1",
+        "10"
+       ],
+       [
+        "Option 2",
+        "Includes 2",
+        "20"
+       ]
+      ]
+     },
+     {
+      "type": "note",
+      "text": "This offer is valid until 2027-01-15."
+     },
+     {
+      "type": "heading",
+      "text": "Next step",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "To go ahead, contact Contact person text at {{phone}} or {{email}}."
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "technical_report",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Technical report - Subject text",
+    "title": "Technical Report",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Subject",
+        "Subject text"
+       ],
+       [
+        "Site or equipment",
+        "Site or equipment text"
+       ],
+       [
+        "Date",
+        "2027-01-15"
+       ],
+       [
+        "Engineer",
+        "Engineer text"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Background",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Background text"
+     },
+     {
+      "type": "heading",
+      "text": "Findings",
+      "level": 1
+     },
+     {
+      "type": "numbered",
+      "items": [
+       "Findings text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Measurements",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Item",
+        "Reading",
+        "Limit",
+        "Result"
+       ],
+       [
+        "Item 1",
+        "Reading 1",
+        "Limit 1",
+        "Result 1"
+       ],
+       [
+        "Item 2",
+        "Reading 2",
+        "Limit 2",
+        "Result 2"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Recommendations",
+      "level": 1
+     },
+     {
+      "type": "numbered",
+      "items": [
+       "Recommendations text"
+      ]
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Prepared by",
+       "Reviewed by"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "maintenance_report",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Maintenance report - Equipment text",
+    "title": "Maintenance Report",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Equipment",
+        "Equipment text"
+       ],
+       [
+        "Asset tag / serial no.",
+        "Asset tag or serial number text"
+       ],
+       [
+        "Location",
+        "Location text"
+       ],
+       [
+        "Date",
+        "2027-01-15"
+       ],
+       [
+        "Type",
+        "Type of maintenance text"
+       ],
+       [
+        "Technician",
+        "Technician text"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Reported fault",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Reported fault text"
+     },
+     {
+      "type": "heading",
+      "text": "Work carried out",
+      "level": 1
+     },
+     {
+      "type": "numbered",
+      "items": [
+       "Work carried out text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Parts used",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Part",
+        "Part number",
+        "Quantity"
+       ],
+       [
+        "Part 1",
+        "Part number 1",
+        "10"
+       ],
+       [
+        "Part 2",
+        "Part number 2",
+        "20"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Condition after work",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Condition after work text"
+     },
+     {
+      "type": "paragraph",
+      "text": "**Next service due:** 2027-01-15"
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Technician",
+       "Customer"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "inspection_checklist",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Inspection checklist - What is inspected text",
+    "title": "Inspection Checklist",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Inspection of",
+        "What is inspected text"
+       ],
+       [
+        "Location",
+        "Location text"
+       ],
+       [
+        "Date",
+        "2027-01-15"
+       ],
+       [
+        "Inspector",
+        "Inspector text"
+       ]
+      ]
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "No.",
+        "Point to check",
+        "OK",
+        "Not OK",
+        "Remarks"
+       ],
+       [
+        "1",
+        "Points to check text",
+        "☐",
+        "☐",
+        ""
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Overall result",
+      "level": 2
+     },
+     {
+      "type": "paragraph",
+      "text": "☐ Passed     ☐ Passed with remarks     ☐ Failed"
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Inspector",
+       "Supervisor"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "boq",
+  "step": {
+   "op": "create_workbook",
+   "args": {
+    "new_file": "n1",
+    "name": "Bill of quantities (BOQ)",
+    "sheets": [
+     {
+      "name": "BOQ",
+      "rows": [
+       [
+        "Item no.",
+        "Description",
+        "Unit",
+        "Quantity",
+        "Rate",
+        "Amount"
+       ],
+       [
+        "Item no. 1",
+        "Description 1",
+        "Unit 1",
+        "10",
+        "10",
+        "=D2*E2"
+       ],
+       [
+        "Item no. 2",
+        "Description 2",
+        "Unit 2",
+        "20",
+        "20",
+        "=D3*E3"
+       ]
+      ],
+      "total_columns": [
+       "F"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "template": "material_submittal",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Material submittal - Project text",
+    "title": "Material Submittal",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Project",
+        "Project text"
+       ],
+       [
+        "Submittal no.",
+        "Submittal number text"
+       ],
+       [
+        "Date",
+        "2027-01-15"
+       ],
+       [
+        "Consultant",
+        "Consultant text"
+       ],
+       [
+        "Contractor",
+        "{{company}}"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Material",
+      "level": 1
+     },
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Material",
+        "Material text"
+       ],
+       [
+        "Manufacturer",
+        "Manufacturer and country text"
+       ],
+       [
+        "Specification",
+        "Specification clause text"
+       ],
+       [
+        "Used in",
+        "Where it is used text"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Attached documents",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Attached documents text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Consultant's review",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "☐ Approved     ☐ Approved as noted     ☐ Revise and resubmit     ☐ Rejected"
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Comments"
+       ],
+       [
+        ""
+       ],
+       [
+        ""
+       ]
+      ]
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Contractor",
+       "Consultant"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "method_statement",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Method statement - Project text",
+    "title": "Method Statement",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Activity",
+        "Activity text"
+       ],
+       [
+        "Project",
+        "Project text"
+       ],
+       [
+        "Contractor",
+        "{{company}}"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "1. Scope",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Scope text"
+     },
+     {
+      "type": "heading",
+      "text": "2. People and responsibilities",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "People and responsibilities text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "3. Tools and materials",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Tools and materials text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "4. Work steps",
+      "level": 1
+     },
+     {
+      "type": "numbered",
+      "items": [
+       "Work steps text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "5. Hazards and controls",
+      "level": 1
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Hazard",
+        "Who is at risk",
+        "Control measure"
+       ],
+       [
+        "Hazard 1",
+        "Who is at risk 1",
+        "Control measure 1"
+       ],
+       [
+        "Hazard 2",
+        "Who is at risk 2",
+        "Control measure 2"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "6. Protective equipment",
+      "level": 1
+     },
+     {
+      "type": "bullets",
+      "items": [
+       "Protective equipment text"
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "7. Emergency arrangements",
+      "level": 1
+     },
+     {
+      "type": "paragraph",
+      "text": "Emergency arrangements text"
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Prepared by",
+       "Safety officer",
+       "Approved by"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "equipment_inventory",
+  "step": {
+   "op": "create_workbook",
+   "args": {
+    "new_file": "n1",
+    "name": "Equipment inventory",
+    "sheets": [
+     {
+      "name": "Equipment",
+      "rows": [
+       [
+        "Asset tag",
+        "Equipment",
+        "Make and model",
+        "Serial no.",
+        "Location",
+        "Quantity",
+        "Condition",
+        "Next service"
+       ],
+       [
+        "Asset tag 1",
+        "Equipment 1",
+        "Make and model 1",
+        "Serial no. 1",
+        "Location 1",
+        "10",
+        "Condition 1",
+        "Next service 1"
+       ],
+       [
+        "Asset tag 2",
+        "Equipment 2",
+        "Make and model 2",
+        "Serial no. 2",
+        "Location 2",
+        "20",
+        "Condition 2",
+        "Next service 2"
+       ]
+      ],
+      "total_columns": [
+       "F"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "template": "employee_form",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Employee information form - Employee name text",
+    "title": "Employee Information Form",
+    "blocks": [
+     {
+      "type": "heading",
+      "text": "Personal details",
+      "level": 2
+     },
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Full name",
+        "Employee name text"
+       ],
+       [
+        "Date of birth",
+        "______________________"
+       ],
+       [
+        "Nationality",
+        "______________________"
+       ],
+       [
+        "ID or passport number",
+        "______________________"
+       ],
+       [
+        "ID expiry date",
+        "______________________"
+       ],
+       [
+        "Marital status",
+        "______________________"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Contact",
+      "level": 2
+     },
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Mobile",
+        "______________________"
+       ],
+       [
+        "Email",
+        "______________________"
+       ],
+       [
+        "Home address",
+        "______________________"
+       ],
+       [
+        "Emergency contact",
+        "______________________"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Employment",
+      "level": 2
+     },
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Job title",
+        "Job title text"
+       ],
+       [
+        "Department",
+        "Department text"
+       ],
+       [
+        "Joining date",
+        "2027-01-15"
+       ],
+       [
+        "Reports to",
+        "______________________"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Bank details",
+      "level": 2
+     },
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Bank",
+        "______________________"
+       ],
+       [
+        "IBAN",
+        "______________________"
+       ]
+      ]
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Employee",
+       "HR"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "employment_letter",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Employment letter - Employee name text",
+    "title": "Employment Letter",
+    "blocks": [
+     {
+      "type": "paragraph",
+      "text": "Date: 2027-01-15"
+     },
+     {
+      "type": "paragraph",
+      "text": "Dear Employee name text,"
+     },
+     {
+      "type": "paragraph",
+      "text": "We are pleased to offer you the position of **Job title text** at {{company}}, starting on 2027-01-15. The main terms are:"
+     },
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Position",
+        "Job title text"
+       ],
+       [
+        "Place of work",
+        "Place of work text"
+       ],
+       [
+        "Start date",
+        "2027-01-15"
+       ],
+       [
+        "Probation",
+        "Probation period text"
+       ],
+       [
+        "Working hours",
+        "Working hours text"
+       ],
+       [
+        "Annual leave",
+        "Annual leave text"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Salary and allowances",
+      "level": 2
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Item",
+        "Amount per month"
+       ],
+       [
+        "Item 1",
+        "10"
+       ],
+       [
+        "Item 2",
+        "20"
+       ]
+      ]
+     },
+     {
+      "type": "paragraph",
+      "text": "The labour law that applies to your place of work applies to this employment. Please sign a copy of this letter to accept the offer."
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Signed by (name and title) text",
+       "Employee name text"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "leave_application",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Leave application - Employee name text",
+    "title": "Leave Application",
+    "blocks": [
+     {
+      "type": "fields",
+      "items": [
+       [
+        "Employee",
+        "Employee name text"
+       ],
+       [
+        "Department",
+        "Department text"
+       ],
+       [
+        "Type of leave",
+        "Type of leave text"
+       ],
+       [
+        "From",
+        "2027-01-15"
+       ],
+       [
+        "To",
+        "2027-01-15"
+       ],
+       [
+        "Work covered by",
+        "Work covered by text"
+       ],
+       [
+        "Contact during leave",
+        "Contact during leave text"
+       ]
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Reason",
+      "level": 2
+     },
+     {
+      "type": "paragraph",
+      "text": "Reason text"
+     },
+     {
+      "type": "heading",
+      "text": "Decision",
+      "level": 2
+     },
+     {
+      "type": "paragraph",
+      "text": "☐ Approved     ☐ Not approved"
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Employee",
+       "Manager",
+       "HR"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "salary_certificate",
+  "step": {
+   "op": "create_document",
+   "args": {
+    "new_file": "n1",
+    "name": "Salary certificate - Employee name text",
+    "title": "Salary Certificate",
+    "blocks": [
+     {
+      "type": "paragraph",
+      "text": "Date: 2027-01-15"
+     },
+     {
+      "type": "paragraph",
+      "text": "To: Addressed to text"
+     },
+     {
+      "type": "paragraph",
+      "text": "This is to certify that **Employee name text**, holder of ID or passport number ID or passport number text, has been employed by {{company}} since 2027-01-15 as **Job title text**. The current monthly salary is:"
+     },
+     {
+      "type": "table",
+      "rows": [
+       [
+        "Item",
+        "Amount per month"
+       ],
+       [
+        "Item 1",
+        "10"
+       ],
+       [
+        "Item 2",
+        "20"
+       ]
+      ]
+     },
+     {
+      "type": "paragraph",
+      "text": "This certificate is issued at the employee's request, without any liability on the part of the company."
+     },
+     {
+      "type": "signature",
+      "items": [
+       "Signed by (name and title) text"
+      ]
+     }
+    ],
+    "orientation": "portrait"
+   }
+  }
+ },
+ {
+  "template": "attendance_report",
+  "step": {
+   "op": "create_workbook",
+   "args": {
+    "new_file": "n1",
+    "name": "Attendance report",
+    "sheets": [
+     {
+      "name": "Attendance",
+      "rows": [
+       [
+        "Employee",
+        "Working days",
+        "Present",
+        "On leave",
+        "Absent",
+        "Late arrivals",
+        "Attendance %"
+       ],
+       [
+        "Employee 1",
+        "10",
+        "10",
+        "10",
+        "=B2-C2-D2",
+        "10",
+        "=IF(N(B2)=0,\"\",ROUND(C2/B2*100,1))"
+       ],
+       [
+        "Employee 2",
+        "20",
+        "20",
+        "20",
+        "=B3-C3-D3",
+        "20",
+        "=IF(N(B3)=0,\"\",ROUND(C3/B3*100,1))"
+       ]
+      ],
+      "total_columns": [
+       "B",
+       "C",
+       "D",
+       "E",
+       "F"
+      ]
+     }
+    ]
+   }
+  }
+ }
+]
