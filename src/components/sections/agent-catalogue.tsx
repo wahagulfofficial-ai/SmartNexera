@@ -12,9 +12,10 @@ export type CatalogueAgent = {
   icon: string;
   imageUrl?: string | null;
   inquireHref: string;
+  demoHref?: string;
 };
 
-export function AgentCatalogue({ agents, placeholder, noResults, inquireLabel }: { agents: CatalogueAgent[]; placeholder: string; noResults: string; inquireLabel: string }) {
+export function AgentCatalogue({ agents, placeholder, noResults, inquireLabel, demoLabel }: { agents: CatalogueAgent[]; placeholder: string; noResults: string; inquireLabel: string; demoLabel: string }) {
   const [q, setQ] = useState("");
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -40,7 +41,7 @@ export function AgentCatalogue({ agents, placeholder, noResults, inquireLabel }:
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {filtered.map((a) => (
-            <AgentCard key={a.slug} {...a} inquireLabel={inquireLabel} />
+            <AgentCard key={a.slug} {...a} inquireLabel={inquireLabel} demoLabel={demoLabel} />
           ))}
         </div>
       )}

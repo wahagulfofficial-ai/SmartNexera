@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
-import { Check } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
+import { buttonClass } from "../ui/button";
 import { DynamicIcon } from "../ui/dynamic-icon";
 import { WhatsAppIcon } from "../ui/whatsapp-icon";
 
@@ -30,6 +31,8 @@ export function AgentCard({
   imageUrl,
   inquireHref,
   inquireLabel,
+  demoHref,
+  demoLabel,
 }: {
   name: string;
   description: string;
@@ -38,6 +41,8 @@ export function AgentCard({
   imageUrl?: string | null;
   inquireHref: string;
   inquireLabel: string;
+  demoHref?: string;
+  demoLabel?: string;
 }) {
   return (
     <article className="group flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03] transition duration-300 hover:-translate-y-1 hover:border-cyan/40">
@@ -52,11 +57,16 @@ export function AgentCard({
             </li>
           ))}
         </ul>
+        {demoHref && (
+          <a href={demoHref} target="_blank" rel="noopener noreferrer" className={`${buttonClass()} mt-5`}>
+            <ExternalLink className="h-4 w-4" aria-hidden="true" /> {demoLabel}
+          </a>
+        )}
         <a
           href={inquireHref}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl border border-[#25D366]/40 bg-[#25D366]/10 px-4 py-2.5 text-sm font-semibold text-[#25D366] transition hover:bg-[#25D366] hover:text-navy"
+          className={`${demoHref ? "mt-3" : "mt-5"} inline-flex items-center justify-center gap-2 rounded-xl border border-[#25D366]/40 bg-[#25D366]/10 px-4 py-2.5 text-sm font-semibold text-[#25D366] transition hover:bg-[#25D366] hover:text-navy`}
         >
           <WhatsAppIcon className="h-4 w-4" /> {inquireLabel}
         </a>

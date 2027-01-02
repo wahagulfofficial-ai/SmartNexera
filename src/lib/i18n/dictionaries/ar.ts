@@ -151,6 +151,7 @@ export const ar: Dictionary = {
     searchPlaceholder: "ابحث عن وكيل...",
     noResults: "لا يوجد وكلاء مطابقون لبحثك.",
     inquire: "استفسر عبر واتساب",
+    tryLive: "جرّبه الآن",
     features: "المزايا الرئيسية",
   },
   aboutPage: {

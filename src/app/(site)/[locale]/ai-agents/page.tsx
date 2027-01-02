@@ -8,6 +8,7 @@ import { Container } from "@/components/ui/container";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { isLocale, pick } from "@/lib/i18n/config";
 import { getAgents, getSettings } from "@/lib/content";
+import { liveDemos } from "@/lib/data/live-demos";
 import { whatsappLink } from "@/lib/whatsapp";
 import { pageMetadata } from "@/lib/seo";
 import { BreadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
@@ -24,7 +25,14 @@ export default async function AiAgentsPage({ params }: PageProps<"/[locale]/ai-a
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
   const [agents, settings] = await Promise.all([getAgents(), getSettings()]);
-  const items = agents.map((a) => {
+  const demos = liveDemos.map((d) => ({
+    slug: d.slug,
+    ...d.content[locale],
+    icon: d.icon,
+    demoHref: d.url,
+    inquireHref: whatsappLink(settings.whatsappNumber, "agent", locale, d.content[locale].name),
+  }));
+  const catalogue = agents.map((a) => {
     const c = pick(a.content, locale)!;
     return {
       slug: a.slug,
@@ -36,6 +44,7 @@ export default async function AiAgentsPage({ params }: PageProps<"/[locale]/ai-a
       inquireHref: whatsappLink(settings.whatsappNumber, "agent", locale, c.name),
     };
   });
+  const items = [...demos, ...catalogue];
 
   return (
     <>
@@ -56,7 +65,7 @@ export default async function AiAgentsPage({ params }: PageProps<"/[locale]/ai-a
       <PageHero eyebrow={dict.sections.agentsEyebrow} title={dict.agentsPage.title} text={dict.agentsPage.description} />
       <section className="py-16">
         <Container>
-          <AgentCatalogue agents={items} placeholder={dict.agentsPage.searchPlaceholder} noResults={dict.agentsPage.noResults} inquireLabel={dict.agentsPage.inquire} />
+          <AgentCatalogue agents={items} placeholder={dict.agentsPage.searchPlaceholder} noResults={dict.agentsPage.noResults} inquireLabel={dict.agentsPage.inquire} demoLabel={dict.agentsPage.tryLive} />
         </Container>
       </section>
       <Cta

@@ -151,6 +151,7 @@ export const en = {
     searchPlaceholder: "Search agents...",
     noResults: "No agents match your search.",
     inquire: "Inquire on WhatsApp",
+    tryLive: "Try it live",
     features: "Key features",
   },
   aboutPage: {
