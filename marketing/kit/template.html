@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf8><style>
+@font-face{font-family:ND;src:url(noto-devanagari.woff2);font-weight:100 900}
+@font-face{font-family:NA;src:url(noto-arabic.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0}body{width:1080px;height:1920px;overflow:hidden;position:relative;font-family:Inter,NA,ND,'Noto Color Emoji',sans-serif}
+.logo{position:absolute;top:235px;left:90px;font-weight:800;font-size:44px;letter-spacing:-1px;color:#fff}.logo i{font-style:normal;color:#00c8f5}
+.s{position:absolute;inset:0;color:#fff;opacity:0}b{color:var(--a);font-weight:800}
+.h{position:absolute;left:90px;right:90px;font-weight:800;line-height:1.08;letter-spacing:-3px}
+.a{direction:rtl;text-align:right;font-family:NA;font-weight:600;line-height:1.5;color:#ffffffd9}
+.chat{position:absolute;left:90px;right:120px;top:580px;display:flex;flex-direction:column;gap:24px}
+.m{max-width:86%;padding:30px 38px;border-radius:38px;font-size:42px;line-height:1.36;font-weight:500}
+.in,.in2{align-self:flex-start;background:#fff;color:#14182a;border-bottom-left-radius:10px}.out,.out2{align-self:flex-end;background:var(--a);color:#0d1020;border-bottom-right-radius:10px}
+.ex{align-self:center;font-size:28px;color:#ffffffa8;font-weight:600}
+.btn{display:inline-block;background:#25d366;color:#062b14;border-radius:30px;padding:36px 48px;font-size:44px;font-weight:700}
+</style><body><script>
+const q=new URLSearchParams(location.search),$=i=>document.getElementById(i),cl=x=>Math.max(0,Math.min(1,x)),e=x=>1-Math.pow(1-cl(x),3);
+window.init=c=>{document.body.style.setProperty('--a',c.accent);const B=document.body;
+if(c.msgs){B.style.background=`radial-gradient(900px 800px at 90% 5%,${c.glow},transparent 70%),radial-gradient(900px 900px at 0 100%,${c.glow}aa,transparent 70%),${c.bg}`;
+B.innerHTML=`<div class=logo>Smart<i>Nexera</i></div>
+<div class=s id=A><div style="position:absolute;left:90px;right:90px;top:440px"><div class=h style="position:static;font-size:98px">${c.hook}</div><div class=a style="margin-top:56px;font-size:54px">${c.hookAr}</div></div></div>
+<div class=s id=C><div class=h style="top:330px;font-size:78px">${c.title}</div><div class=chat><div class=ex>Example · مثال</div>${c.msgs.map((m,i)=>`<div class="m ${m[0]}" dir=auto id=m${i}>${m[1]}</div>`).join('')}</div></div>
+<div class=s id=E><div class=h style="top:370px;font-size:100px">${c.end}</div><div style="position:absolute;left:90px;right:90px;top:720px"><div class=a style="font-size:48px">${c.endAr}</div><div style="margin-top:40px;font-size:44px;line-height:1.75;font-weight:600">${c.bullets.map(x=>`<b>✓</b> ${x}`).join('<br>')}</div><div class=btn id=cta style="margin-top:50px">${c.cta||'WhatsApp +974 5006 3073'}</div><div style="margin-top:34px;font-size:38px;color:#ffffffc0">${c.url}</div></div></div>`;
+const g=2.3,T0=3.1,T1=T0+.9+g*c.msgs.length+.9;window.D=T1+4.6;window.marks=c.msgs.map((_,i)=>T0+.9+i*g);
+const sh=(id,t,a,b)=>{const i=e((t-a)/.4),o=b?cl((b-t)/.25):1;$(id).style.opacity=Math.min(i,o);$(id).style.transform=`translateY(${(1-i)*50}px)`};
+window.seek=t=>{sh('A',t+.5,0,T0+.5);sh('C',t,T0,T1);sh('E',t,T1+.05);c.msgs.forEach((m,i)=>{const k=e((t-marks[i])/.35);$('m'+i).style.opacity=k;$('m'+i).style.transform=`translateY(${(1-k)*40}px) scale(${.93+.07*k})`});$('cta').style.transform=`scale(${t>T1+1?1+.02*Math.sin((t-T1)*5):1})`};seek(0)}
+else{B.style.cssText+=`height:1350px;background:radial-gradient(700px 600px at 100% 0,${c.accent}33,transparent 70%),${c.bg}`;
+B.innerHTML=`<div style="position:absolute;inset:80px;display:flex;flex-direction:column;color:#10162b"><div style="font-weight:800;font-size:40px">Smart<span style="color:${c.accent}">Nexera</span></div><div style="font-weight:800;font-size:76px;line-height:1.08;letter-spacing:-2.5px;margin-top:38px">${c.title}</div><div class=a style="font-size:44px;color:#3b4563;margin-top:14px">${c.titleAr}</div>
+<div style="flex:1;display:flex;flex-direction:column;justify-content:space-evenly;margin:26px 0">${c.items.map((x,i)=>`<div style="background:#fff;border-radius:30px;padding:22px 32px;display:flex;align-items:center;gap:28px;box-shadow:0 10px 30px #1020400f"><div style="flex:none;width:68px;height:68px;border-radius:50%;background:${c.accent};color:#fff;font-weight:800;font-size:36px;display:flex;align-items:center;justify-content:center">${i+1}</div><div style="flex:1"><div style="font-size:37px;font-weight:700">${x[0]}</div><div class=a style="font-size:33px;color:#4a5470;line-height:1.4">${x[1]}</div></div></div>`).join('')}</div>
+<div style="display:flex;justify-content:space-between;align-items:center;font-size:32px;font-weight:600"><span>${c.note||'Save this for later'}</span><span style="color:#3b4563">WhatsApp +974 5006 3073</span></div></div>`}}
+</script>
